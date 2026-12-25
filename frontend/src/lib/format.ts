@@ -16,7 +16,7 @@ const rupees = new Intl.NumberFormat('en-IN', {
   currency: 'INR',
   maximumFractionDigits: 0,
 })
-const decimal = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 })
+const decimalFormats = new Map<number, Intl.NumberFormat>()
 
 export function formatLongDate(date: Date): string {
   return longDate.format(date)
@@ -32,9 +32,14 @@ export function formatRupees(amount: number): string {
   return rupees.format(amount)
 }
 
-/** "61.5", "1,250" */
-export function formatNumber(value: number): string {
-  return decimal.format(value)
+/** "61.5", "1,250"; up to `maxDecimals` decimals (1 by default). */
+export function formatNumber(value: number, maxDecimals = 1): string {
+  let format = decimalFormats.get(maxDecimals)
+  if (!format) {
+    format = new Intl.NumberFormat('en-IN', { maximumFractionDigits: maxDecimals })
+    decimalFormats.set(maxDecimals, format)
+  }
+  return format.format(value)
 }
 
 /** "Asha Rao" -> "AR"; "asha" -> "A". */

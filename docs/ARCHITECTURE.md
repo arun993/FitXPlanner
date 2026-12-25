@@ -150,6 +150,8 @@ frontend/src/
 
 ### 6.1 Body analysis (Phase 4)
 
+`app/calculators/body.py` holds the rules; `GET /calculator/body-analysis` runs them on the saved profile and `POST` on any values. Nothing is stored: the result is recomputed on each request, so it always matches the current profile. Each figure comes back with the formula filled in with the user's values, a plain-language explanation, the applicable advisories and the sources.
+
 | Metric | Method |
 |---|---|
 | BMI | kg / m². Shows WHO categories plus the lower Asian-Indian action points (23 and 25). Not classified for under-18s. Labelled as a screening number, not a health assessment |
@@ -158,7 +160,7 @@ frontend/src/
 | Calorie target | Loss: deficit of 20% of TDEE capped at 500 kcal/day, never below a 1,200/1,500 kcal floor. Gain: surplus of 15% capped at 500 kcal. Muscle building: about +10% capped at 300 kcal. Maintenance and general fitness: TDEE. The expected weekly change is shown (7,700 kcal ≈ 1 kg) |
 | Protein | g/kg by goal: loss 1.8, muscle 1.8, gain 1.6, general fitness 1.2 to 1.4, maintenance 1.2. If BMI is over 25, a reference weight at BMI 25 is used so targets stay realistic. Never below the ICMR-NIN RDA of 0.83 g/kg |
 | Fat / carbs | Fat 25% of energy; carbs take the remainder. A warning appears if carbs fall below 130 g |
-| Safety | Under 18, pregnant/breastfeeding, or a declared medical condition: the target stays at maintenance and a "consult a doctor or registered dietitian" warning is shown. A target weight below BMI 18.5 is flagged |
+| Safety | Under 18, pregnant/breastfeeding, or a declared medical condition: the target stays at maintenance and a "consult a doctor or registered dietitian" warning is shown, on the dashboard as well. A target weight below BMI 18.5 is flagged. Vegan diets get a vitamin B12 and calcium note, a milk allergy a calcium note, and any allergy a reminder to check labels |
 
 ### 6.2 Diet plan generation (Phase 6)
 

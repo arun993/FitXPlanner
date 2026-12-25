@@ -2,12 +2,19 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, BicepsFlexed, Flame, Scale, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { AdvisoryList } from '@/components/body/AdvisoryList'
+import { MacroSplit } from '@/components/body/MacroSplit'
 import { Badge } from '@/components/ui/Badge'
+import { buttonVariants } from '@/components/ui/button-variants'
+import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { StatCard } from '@/components/ui/StatCard'
 import { DIET_OPTIONS, GOAL_OPTIONS, optionLabel } from '@/config/profile-options'
 import { SECTIONS } from '@/config/sections'
 import { useCurrentUser } from '@/hooks/useAuth'
+import { useBodyAnalysis } from '@/hooks/useBodyAnalysis'
+import { advisoriesBySeverity, calorieTargetHint, goalOutlook } from '@/lib/body-analysis'
 import { firstName, formatLongDate, formatNumber, formatRupees, greeting } from '@/lib/format'
 import { PROFILE_QUERY_KEY } from '@/lib/queryKeys'
 import { getProfile } from '@/services/profile'
@@ -15,6 +22,7 @@ import { getProfile } from '@/services/profile'
 const EXPLORE = SECTIONS.filter(
   (section) => section.id !== 'dashboard' && section.id !== 'settings',
 )
+const ANALYSIS_PATH = '/dashboard/body-analysis'
 
 export default function DashboardPage() {
   const user = useCurrentUser()
@@ -23,8 +31,11 @@ export default function DashboardPage() {
     queryKey: PROFILE_QUERY_KEY,
     queryFn: ({ signal }) => getProfile(signal),
   })
+  const analysis = useBodyAnalysis()
   const data = profile.data
+  const targets = analysis.data
   const profileHint = profile.isError ? 'Could not load your profile' : undefined
+  const targetHint = analysis.isError ? 'Could not calculate your targets' : undefined
 
   return (
     <>
@@ -38,26 +49,37 @@ export default function DashboardPage() {
         }
       />
 
+      {targets && (
+        <AdvisoryList
+          advisories={advisoriesBySeverity(targets.advisories, 'important')}
+          className="mb-6"
+        />
+      )}
+
       <section aria-labelledby="targets-heading">
         <h2 id="targets-heading" className="sr-only">
           Daily targets
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Calorie and protein targets arrive with the body analysis API (Phase 4). */}
           <StatCard
             label="Calorie target"
-            value="—"
+            value={targets ? formatNumber(targets.calorie_target_kcal) : '—'}
             unit="kcal"
             icon={Flame}
-            hint="Calculated from your profile (Phase 4)"
+            loading={analysis.isPending}
+            hint={targetHint ?? (targets && calorieTargetHint(targets, data?.fitness_goal))}
           />
           <StatCard
             label="Protein target"
-            value="—"
+            value={targets ? formatNumber(targets.macros.protein_g) : '—'}
             unit="g"
             icon={BicepsFlexed}
             tone="protein"
-            hint="Based on your goal and body weight (Phase 4)"
+            loading={analysis.isPending}
+            hint={
+              targetHint ??
+              (targets && `${targets.macros.protein_g_per_kg} g per kg of body weight`)
+            }
           />
           <StatCard
             label="Daily food budget"
@@ -78,6 +100,32 @@ export default function DashboardPage() {
           />
         </div>
       </section>
+
+      <Card className="mt-6">
+        <CardHeader
+          title="Your daily targets"
+          description="Estimates from your profile, using established equations."
+          action={
+            <Link
+              to={ANALYSIS_PATH}
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+            >
+              How they are calculated
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          }
+        />
+        <CardContent>
+          {analysis.isPending && <Skeleton className="h-20 w-full" />}
+          {targets && (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-center">
+              <MacroSplit macros={targets.macros} />
+              <p className="text-sm text-muted">{goalOutlook(targets, data?.target_weight_kg)}</p>
+            </div>
+          )}
+          {analysis.isError && <p className="text-sm text-muted">{analysis.error.message}</p>}
+        </CardContent>
+      </Card>
 
       <section aria-labelledby="explore-heading" className="mt-10">
         <h2 id="explore-heading" className="text-lg font-semibold tracking-tight">
@@ -103,7 +151,7 @@ export default function DashboardPage() {
                     />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{summary}</span>
-                  {phase > 3 && <Badge className="mt-3">Phase {phase}</Badge>}
+                  {phase > 4 && <Badge className="mt-3">Phase {phase}</Badge>}
                 </span>
               </Link>
             </li>

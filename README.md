@@ -13,6 +13,7 @@ Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed a
 - **Phase 1 (project setup and architecture)** is complete: dependencies are pinned, the initial migration is applied to PostgreSQL 16, and the backend tests pass on SQLite and PostgreSQL.
 - **Phase 2 (UI and frontend)** is complete: the design system, the app shell with the ten sidebar sections, light and dark themes, and route guards with the onboarding gate.
 - **Phase 3 (authentication and profiles)** is complete: registration, sign-in, a four-step onboarding form, profile editing, password change and sign-out on every device. **Continue as guest** opens the app at once with a private guest account and an editable sample profile. A guest can create an account later and keep their data. Unused guest accounts are deleted after 30 days.
+- **Phase 4 (body analysis)** is complete: the dashboard shows calorie, protein, carbohydrate, fat and fibre targets from the profile. A body analysis page shows BMI, BMR, maintenance calories and each target with its formula, an explanation and its sources. Under-18s, pregnancy and medical conditions keep calories at maintenance, with a clear note.
 
 ## Tech stack
 

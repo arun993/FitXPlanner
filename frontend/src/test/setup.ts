@@ -17,6 +17,7 @@ afterEach(() => {
   session.takeEndReason()
   localStorage.clear()
   document.documentElement.className = ''
+  document.title = ''
 })
 
 // jsdom has no modal dialogs: emulate showModal()/close() and the "close" event.

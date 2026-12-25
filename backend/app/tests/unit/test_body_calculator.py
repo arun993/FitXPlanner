@@ -15,7 +15,7 @@ from app.calculators.body import (
     mifflin_st_jeor_bmr,
     round_to,
 )
-from app.core.enums import ActivityLevel, FitnessGoal, Gender
+from app.core.enums import ActivityLevel, Allergen, DietPreference, FitnessGoal, Gender
 
 
 def person(**overrides: object) -> BodyMetricsInput:
@@ -307,6 +307,41 @@ def test_low_carbohydrate_split_lowers_fat_then_warns() -> None:
     assert macros.fat_g == 31
     assert macros.carbs_g == 109
     assert "low_carbohydrate" in {advisory.code for advisory in advisories}
+
+
+def test_calorie_target_formula_states_the_rounding() -> None:
+    step = next(s for s in analyse_body(person()).steps if s.key == "calorie_target")
+
+    assert step.formula == "2,594 + 0 (maintenance), rounded to the nearest 10 = 2,590"
+
+
+def test_no_dietary_advisories_without_dietary_details() -> None:
+    codes = advisory_codes(analyse_body(person(diet_preference=DietPreference.VEGETARIAN)))
+
+    assert not codes & {"vegan_b12", "dairy_free_calcium", "allergies"}
+
+
+def test_vegan_diet_gets_b12_and_calcium_notes() -> None:
+    codes = advisory_codes(analyse_body(person(diet_preference=DietPreference.VEGAN)))
+
+    assert {"vegan_b12", "dairy_free_calcium"} <= codes
+    assert "allergies" not in codes
+
+
+def test_milk_allergy_gets_calcium_and_label_notes() -> None:
+    result = analyse_body(person(allergies=frozenset({Allergen.MILK, Allergen.PEANUT})))
+
+    assert {"dairy_free_calcium", "allergies"} <= advisory_codes(result)
+    assert "vegan_b12" not in advisory_codes(result)
+
+
+def test_dietary_details_do_not_change_the_numbers() -> None:
+    plain = analyse_body(person())
+    vegan = analyse_body(
+        person(diet_preference=DietPreference.VEGAN, allergies=frozenset({Allergen.SOY}))
+    )
+
+    assert (vegan.calorie_target_kcal, vegan.macros) == (plain.calorie_target_kcal, plain.macros)
 
 
 def test_every_result_is_labelled_as_an_estimate() -> None:

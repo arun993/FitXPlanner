@@ -86,6 +86,11 @@ export const routes: RouteObject[] = [
                     path: 'dashboard',
                     ...lazyPage(() => import('@/pages/dashboard/DashboardPage')),
                   },
+                  // Under /dashboard, so the Dashboard item stays highlighted in the sidebar.
+                  {
+                    path: 'dashboard/body-analysis',
+                    ...lazyPage(() => import('@/pages/body-analysis/BodyAnalysisPage')),
+                  },
                   { path: 'profile', ...lazyPage(() => import('@/pages/profile/ProfilePage')) },
                   ...plannedRoutes,
                   { path: 'settings', ...lazyPage(() => import('@/pages/settings/SettingsPage')) },

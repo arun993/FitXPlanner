@@ -120,3 +120,62 @@ export interface Profile extends ProfileData {
   disliked_foods: FoodRef[]
   updated_at: string
 }
+
+// --- Body analysis (backend/app/schemas/body_analysis.py) ------------------------------
+
+export type BmiCategory = 'underweight' | 'normal' | 'overweight' | 'obese'
+export type AdvisorySeverity = 'info' | 'caution' | 'important'
+
+export interface CalculationStep {
+  key: string
+  label: string
+  formula: string
+  value: number
+  unit: string
+  explanation: string
+}
+
+export interface Advisory {
+  code: string
+  severity: AdvisorySeverity
+  message: string
+}
+
+export interface MacroTargets {
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+  fibre_g: number
+  protein_pct: number
+  carbs_pct: number
+  fat_pct: number
+  protein_g_per_kg: number
+  protein_reference_weight_kg: number
+}
+
+/** GET /calculator/body-analysis. Every figure is an estimate. */
+export interface BodyAnalysis {
+  bmi: {
+    value: number
+    /** Null under 18: adult categories do not apply. */
+    who_category: BmiCategory | null
+    asian_indian_category: BmiCategory | null
+    healthy_weight_min_kg: number
+    healthy_weight_max_kg: number
+  }
+  bmr_kcal: number
+  bmr_katch_mcardle_kcal: number | null
+  activity_factor: number
+  tdee_kcal: number
+  calorie_target_kcal: number
+  calorie_adjustment_kcal: number
+  expected_weekly_change_kg: number
+  /** 0 at the target; null when this calorie target does not move towards it. */
+  weeks_to_target: number | null
+  /** Maintenance only: under 18, pregnant or breastfeeding, or a medical condition. */
+  conservative_mode: boolean
+  macros: MacroTargets
+  steps: CalculationStep[]
+  advisories: Advisory[]
+  references: string[]
+}

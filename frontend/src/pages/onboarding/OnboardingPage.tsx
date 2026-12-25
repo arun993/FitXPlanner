@@ -29,7 +29,7 @@ import {
   type ProfileFormInput,
   type ProfileFormOutput,
 } from '@/lib/profile-form'
-import { CURRENT_USER_QUERY_KEY, PROFILE_QUERY_KEY } from '@/lib/queryKeys'
+import { BODY_ANALYSIS_QUERY_KEY, CURRENT_USER_QUERY_KEY, PROFILE_QUERY_KEY } from '@/lib/queryKeys'
 import { saveProfile } from '@/services/profile'
 
 function StepIndicator({ current }: { current: number }) {
@@ -99,6 +99,7 @@ export default function OnboardingPage() {
     try {
       const profile = await saveProfile(formToUpdate(values))
       queryClient.setQueryData(PROFILE_QUERY_KEY, profile)
+      void queryClient.invalidateQueries({ queryKey: BODY_ANALYSIS_QUERY_KEY })
       // has_profile turns true, the onboarding gate opens and this page redirects.
       await queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY })
       toast.success('Profile saved', { description: 'Welcome to FitPlanner.' })

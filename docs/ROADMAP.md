@@ -6,11 +6,17 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 3 are verified (see the verification log). **Phase 4 (body analysis API) is next.** The engine and its 31 tests already exist in `backend/app/calculators/body.py`, so Phase 4 is mostly wiring:
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 4 are verified (see the verification log). **Phase 5 (food database and calorie calculator) is next.**
 
-1. Add `POST /calculator/body-analysis` (and a `GET` that analyses the saved profile), returning BMI, BMR, TDEE, calorie target, macros, explanations and warnings from the engine.
-2. Fill the dashboard's calorie and protein tiles (they show "—" now) and add a body-analysis view with the step-by-step explanation.
-3. Check the safety paths in the browser: under 18, pregnant or breastfeeding, a medical condition, a target weight below BMI 18.5.
+**Decide the data source before writing code.** The steering rules allow only published composition tables (IFCT 2017, USDA FoodData Central) with a source code per row, never values from memory or an LLM. In this sandbox:
+
+| Source | Status here | Notes |
+|---|---|---|
+| USDA FoodData Central (CSV downloads or API) | ❌ `fdc.nal.usda.gov` and `api.nal.usda.gov` are not reachable in "Common dependencies" network mode | Public domain (CC0). Needs open network access, or the user uploads the CSV files into the repo |
+| `ifct2017` on npm (IFCT 2017 values) | ✅ reachable | Licensed **AGPL-3.0-or-later**: copyleft. Ask the user before depending on it |
+| IFCT 2017 book (ICMR-NIN) | — | The primary source for Indian foods. Values would have to come from a file the user provides, with food codes |
+
+Then: import with `source` and `source_ref` per row, cooked dishes as recipes of raw ingredients (`app/calculators/nutrition.py` already has the maths), `GET /foods`, `GET /foods/{id}`, `POST /foods/custom`, `POST /calculator/food`, the Calorie Calculator page, and the food likes/dislikes picker in My Profile (the API accepts them since Phase 3).
 
 To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click.
 
@@ -21,7 +27,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 1 | Project setup, architecture, database schema, tooling | ✅ Verified on PostgreSQL 16.16, Python 3.12 and 3.11, Node 24 |
 | 2 | UI design system, app shell, sidebar, theming, page layouts | ✅ 81 frontend tests; 17 screens checked in Chromium, light and dark, desktop and phone |
 | 3 | Authentication (register/login/JWT), guest accounts, onboarding, profile management | ✅ 145 backend tests (96 integration tests also on PostgreSQL), 99 frontend tests, 10 end-to-end flows in Chromium against the real API |
-| 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | 🟡 Engine and 31 unit tests done; API endpoint pending |
+| 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | ✅ API, dashboard targets and a step-by-step analysis page; safety paths checked in Chromium |
 | 5 | Food database import, search, calorie calculator, custom foods, recipes | 🟡 Nutrition and recipe maths with 13 unit tests done; data import and API pending |
 | 6 | Personalised diet plan generation (templates + portion optimiser) | ⬜ |
 | 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ⬜ |
@@ -89,8 +95,12 @@ All paths are under `/api/v1`; errors use the standard envelope. Interactive doc
 A token is `{access_token, token_type: "bearer", expires_in}`. The client ends the session on a `401` for the session token it sent, unless the token was replaced while the request was in flight. A sign-in form `401` is shown on the form instead.
 
 ### Phase 4: Body analysis engine
-- [x] Pure-Python calculators with unit tests (`app/calculators/body.py`, 31 tests)
-- [ ] `POST /calculator/body-analysis` with step-by-step explanations and warnings
+- [x] Pure-Python calculators with unit tests (`app/calculators/body.py`, 36 tests; they run without any installed package)
+- [x] `POST /calculator/body-analysis` (any values, nothing saved) and `GET /calculator/body-analysis` (the saved profile): BMI with WHO and Asian-Indian ranges and the healthy weight range, BMR (Mifflin-St Jeor, plus Katch-McArdle when body fat is known), TDEE, calorie target, macros and fibre, weekly change and weeks to target, each step with its formula and explanation, advisories and sources
+- [x] Dietary notes for special needs (brief §5): vegan B12, calcium without dairy, checking labels with allergies. They never change a number
+- [x] Dashboard: real calorie and protein targets, macro split, time to target, and important safety notes
+- [x] Body analysis page at `/dashboard/body-analysis`: summary, macro split, outlook, BMI scale, every calculation step, notes, sources
+- [x] Targets refresh as soon as the profile is saved (the analysis query is invalidated)
 
 ### Phase 5: Food database and calculator
 - [x] Nutrition, cost, recipe-yield and raw-ingredient maths (`app/calculators/nutrition.py`, 13 tests)
@@ -160,6 +170,12 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | 3 | Chromium against the real API and PostgreSQL: register → onboarding (errors, 4 steps) → dashboard; edit profile and reload; change password; sign out; old password rejected, new one accepted, back to `?next=`; continue as guest; upgrade; leave guest (dark); mobile guest start | ✅ 10 flows, no console errors, no 5xx in the API log. Database afterwards: Argon2id hashes, budget 180 and peanut allergy saved, the left guest deleted |
 | 3 | Bug found by the browser run | ✅ Fixed: radio cards and the Continue button sometimes ignored a click. Validation on blur inserted or removed an error line between mousedown and mouseup, so the content moved under the pointer. Profile forms now validate on change, with errors held back 600 ms while typing (D32). jsdom cannot see layout, so only the browser run caught it |
 | 4 | `pytest app/tests/unit` (body analysis engine) | ✅ 31 passed |
+| 4 | `pytest` (SQLite) / integration tests on PostgreSQL 16.16 | ✅ 168 / 114 passed. Expected numbers worked out by hand: reference adult 1,674 / 2,594 / 2,590 kcal; profile with a deficit capped at 500 and protein on the BMI-25 weight; guest sample 1,254 / 1,724 / 1,980 kcal and 83 g protein |
+| 4 | `pytest app/tests/unit` with a Python that has no packages installed | ✅ 54 passed (calculators import only the standard library and `app/core/enums.py`) |
+| 4 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 111 passed (fixtures are real engine output); analysis page is its own 8 kB chunk; 0 vulnerabilities |
+| 4 | Chromium against the real API: guest targets; analysis page; switch to weight loss (target recalculates to 1,380 kcal without a reload); under 18; pregnancy; medical condition; target below BMI 18.5; vegan notes; phone width | ✅ 9 checks, no console errors, no 5xx; no horizontal overflow at 390 px |
+| 4 | Problems found by the browser run | ✅ Fixed: the "≈" in the calorie-target formula is missing from the monospace fonts, so it rendered as a gap. The formula now says "rounded to the nearest 10 =". The weekly rate now shows two decimals, so 0.45 kg is no longer rounded up to 0.5 |
+| 4 | Test suite stability | ✅ Fixed a flaky route test: the page title is set in an effect, so the test now waits for it, and the title resets between tests. 6 consecutive full runs passed |
 | 5 | `pytest app/tests/unit` (nutrition and recipe maths) | ✅ 13 passed |
 
 ## Environment blockers
@@ -230,3 +246,8 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D34 | A wrong current password is `422` on `body.current_password`, not `401` | A `401` means "your session has ended" to the client and would sign the user out |
 | D35 | `JWT_SECRET_KEY` must be at least 32, 48 or 64 bytes for HS256, HS384 or HS512 | RFC 7518 §3.2: an HMAC key at least as long as the hash output |
 | D36 | Food likes and dislikes in `PUT /profile` accept system foods and the user's own custom foods; anything else is reported as an unknown food id | The rule that another user's record looks like it does not exist. The picker UI waits for Phase 5, when there are foods to pick |
+| D37 | The body analysis is computed on each request and never stored; the dashboard and the analysis page share one cached query, invalidated when the profile is saved | Targets always match the current profile, with no stale copy to keep in sync. Diet plans will snapshot the targets they were built for (Phase 6) |
+| D38 | The analysis page lives at `/dashboard/body-analysis`, not in the sidebar | The brief fixes ten sidebar sections. Nesting under `/dashboard` keeps the Dashboard item highlighted |
+| D39 | Dietary advisories (vegan B12, calcium without dairy, allergy labels) are part of the engine | Brief §5 asks for warnings for special dietary needs. They are notes only and do not change any number (a unit test checks this) |
+| D40 | "Important" advisories (under 18, pregnancy, medical condition, no deficit at an underweight BMI) also appear on the dashboard; the rest stay on the analysis page | Safety notes must be seen where the numbers are first shown, without cluttering the dashboard with caveats |
+| D41 | Formulas use words and widely available symbols (no "≈"); the weekly rate shows two decimals | The "≈" is missing from common monospace fonts; one decimal overstated a 0.45 kg weekly loss as 0.5 kg |

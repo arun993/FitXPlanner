@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from app.core.enums import ActivityLevel, FitnessGoal, Gender
+from app.core.enums import ActivityLevel, Allergen, DietPreference, FitnessGoal, Gender
 
 # --- Constants ---------------------------------------------------------------------
 
@@ -118,6 +118,9 @@ class BodyMetricsInput:
     workout_days_per_week: int = 0
     is_pregnant_or_breastfeeding: bool = False
     has_medical_condition: bool = False
+    # Optional: only used for dietary advisories; the numbers do not depend on them.
+    diet_preference: DietPreference | None = None
+    allergies: frozenset[Allergen] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,7 +363,8 @@ def analyse_body(data: BodyMetricsInput) -> BodyAnalysis:
         CalculationStep(
             "calorie_target",
             "Daily calorie target",
-            f"{_fmt(tdee)} {adjustment_text} ≈ {_fmt(calorie_target)}",
+            # Words, not "≈": clearer, and the sign is missing from many monospace fonts.
+            f"{_fmt(tdee)} {adjustment_text}, rounded to the nearest 10 = {_fmt(calorie_target)}",
             calorie_target,
             "kcal/day",
             "Rounded to the nearest 10 kcal. Changes are kept moderate (at most 500 kcal a "
@@ -377,6 +381,7 @@ def analyse_body(data: BodyMetricsInput) -> BodyAnalysis:
     _goal_sanity_advisories(data, advisories)
     if conservative_mode:
         _conservative_advisories(data, is_minor, advisories)
+    _dietary_advisories(data, advisories)
 
     return BodyAnalysis(
         bmi=bmi,
@@ -626,6 +631,40 @@ def _goal_sanity_advisories(data: BodyMetricsInput, advisories: list[Advisory]) 
                 "caution",
                 "Your goal involves gaining weight, but your target weight is below your "
                 "current weight. Please check your goal or target.",
+            )
+        )
+
+
+def _dietary_advisories(data: BodyMetricsInput, advisories: list[Advisory]) -> None:
+    """Notes for special dietary needs (brief §5). They do not change any number."""
+    vegan = data.diet_preference is DietPreference.VEGAN
+    if vegan:
+        advisories.append(
+            Advisory(
+                "vegan_b12",
+                "caution",
+                "Plant foods do not provide vitamin B12, so a vegan diet needs a reliable "
+                "source such as fortified foods or a supplement. Varied protein sources "
+                "(pulses, soya, nuts and seeds) also help you reach your protein target.",
+            )
+        )
+    if vegan or Allergen.MILK in data.allergies:
+        advisories.append(
+            Advisory(
+                "dairy_free_calcium",
+                "info",
+                "Without dairy, include other calcium sources such as ragi (finger millet), "
+                "calcium-set tofu or calcium-fortified foods.",
+            )
+        )
+    if data.allergies:
+        advisories.append(
+            Advisory(
+                "allergies",
+                "caution",
+                "FitPlanner leaves foods tagged with your allergens out of plans, but food "
+                "data can be incomplete. Always check ingredient labels, and follow your "
+                "doctor's advice if an allergy is severe.",
             )
         )
 

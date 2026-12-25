@@ -30,7 +30,7 @@ import {
   type ProfileFormInput,
   type ProfileFormOutput,
 } from '@/lib/profile-form'
-import { PROFILE_QUERY_KEY } from '@/lib/queryKeys'
+import { BODY_ANALYSIS_QUERY_KEY, PROFILE_QUERY_KEY } from '@/lib/queryKeys'
 import { getProfile, saveProfile } from '@/services/profile'
 import type { Profile } from '@/types/api'
 
@@ -92,6 +92,7 @@ function ProfileEditor({ profile }: { profile: Profile }) {
     try {
       const saved = await saveProfile(formToUpdate(values, profile))
       queryClient.setQueryData(PROFILE_QUERY_KEY, saved)
+      void queryClient.invalidateQueries({ queryKey: BODY_ANALYSIS_QUERY_KEY }) // targets change too
       form.reset(profileToForm(saved))
       toast.success('Profile saved')
     } catch (error) {

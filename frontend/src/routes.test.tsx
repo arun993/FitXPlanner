@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fakeAuth, renderApp, TEST_USER } from '@/test/utils'
@@ -103,7 +103,8 @@ describe('sections', () => {
     renderApp(path, { auth: fakeAuth() })
 
     expect(await pageHeading(title)).toBeInTheDocument()
-    expect(document.title).toBe(`${title} · FitPlanner`)
+    // The title is set in an effect, which can run just after the heading appears.
+    await waitFor(() => expect(document.title).toBe(`${title} · FitPlanner`))
   })
 
   it('shows what a planned section will do and when', async () => {
