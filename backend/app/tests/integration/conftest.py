@@ -27,6 +27,13 @@ from app.database.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    # Mapper misconfigurations surface as SAWarning; fail the integration tests on them.
+    for item in items:
+        if "/integration/" in str(item.path):
+            item.add_marker(pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning"))
+
+
 @pytest.fixture
 def engine() -> Iterator[Engine]:
     engine = create_engine(

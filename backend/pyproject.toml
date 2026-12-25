@@ -21,4 +21,5 @@ known-third-party = ["alembic"]
 [tool.pytest.ini_options]
 testpaths = ["app/tests"]
 addopts = "-ra"
-filterwarnings = ["error::sqlalchemy.exc.SAWarning"]
+# app/tests/unit needs only the standard library; app/tests/integration needs the full
+# requirements and turns SQLAlchemy warnings into errors (see its conftest.py).

@@ -11,8 +11,8 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 | 1 | Project setup, architecture, database schema, tooling | 🟡 Code written; runtime verification blocked (see "Environment blockers") |
 | 2 | UI design system, app shell, sidebar, theming, page layouts | ⬜ |
 | 3 | Authentication (register/login/JWT), onboarding, profile management | ⬜ |
-| 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | ⬜ |
-| 5 | Food database import, search, calorie calculator, custom foods, recipes | ⬜ |
+| 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | 🟡 Engine and 31 unit tests done; API endpoint pending |
+| 5 | Food database import, search, calorie calculator, custom foods, recipes | 🟡 Nutrition and recipe maths with 13 unit tests done; data import and API pending |
 | 6 | Personalised diet plan generation (templates + portion optimiser) | ⬜ |
 | 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ⬜ |
 | 8 | Food diary, progress tracker, charts | ⬜ |
@@ -50,10 +50,11 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 - [ ] Multi-step onboarding form; `GET/PUT /profile` including allergies and food likes/dislikes
 
 ### Phase 4: Body analysis engine
-- [ ] Pure-Python calculators with unit tests
+- [x] Pure-Python calculators with unit tests (`app/calculators/body.py`, 31 tests)
 - [ ] `POST /calculator/body-analysis` with step-by-step explanations and warnings
 
 ### Phase 5: Food database and calculator
+- [x] Nutrition, cost, recipe-yield and raw-ingredient maths (`app/calculators/nutrition.py`, 13 tests)
 - [ ] Import nutrient data from published tables (IFCT 2017 / USDA FoodData Central) with per-row source codes
 - [ ] Cooked dishes computed from raw-ingredient recipes with yield factors
 - [ ] `GET /foods`, `GET /foods/{id}`, `POST /foods/custom`, `POST /calculator/food`, recipes CRUD
@@ -99,12 +100,15 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 | 1 | `pytest` (health, settings, schema constraint and cascade tests) | ⬜ needs `pip install` |
 | 1 | `alembic revision --autogenerate` + `alembic upgrade head` on PostgreSQL | ⬜ needs packages and a PostgreSQL server |
 | 1 | Start Uvicorn and Vite, load the System Status page | ⬜ needs both installs |
+| 4 | `pytest app/tests/unit` (body analysis engine) | ✅ 31 passed |
+| 5 | `pytest app/tests/unit` (nutrition and recipe maths) | ✅ 13 passed |
 
 ## Environment blockers
 
 | Date | Blocker | Impact | Resolution |
 |---|---|---|---|
 | Phase 1 | Sandbox network mode is "connections access only": PyPI and the npm registry return HTTP 403, and PostgreSQL/Docker are not installed | Dependencies cannot be installed, so the app cannot be started or tested here. Only syntax checks and linting ran. | Switch the Kiro Web sandbox network access to **Common dependencies** (Settings → Environments). PostgreSQL can then be run inside the sandbox from a pip/npm-distributed binary for verification. |
+| After the switch | The setting was changed to Common dependencies, but this session's sandbox still reports "connections access only"; the GitHub gateway answers "No user principal found" | Same as above | Continue in a new session (new sandboxes get the new setting). Carry the code over through a GitHub repo, or download `fitplanner-phase1.bundle` / `.zip` from the workspace root |
 
 ## Decision log
 
@@ -123,3 +127,5 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 | D11 | Bearer token in `Authorization` header, `token_version` claim for revocation | Works with Swagger's Authorize button; supports logout-everywhere and invalidation on password change |
 | D12 | httpx for the AI client instead of the OpenAI SDK | Small, transparent, works with any OpenAI-compatible server, easy to mock in tests |
 | D13 | Models are portable to SQLite | Fast unit tests without a database server; PostgreSQL remains the target for the app and migrations |
+| D14 | Enums live in `app/core/enums.py` | Models, schemas and calculators share them; calculators must not import the ORM |
+| D15 | Tests split into `unit/` (standard library only) and `integration/` (full stack) | Calculation rules stay testable anywhere, even without installed packages |

@@ -21,8 +21,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.enums import DietPreference, FitnessGoal, MealType, PlanStatus
 from app.database.base import Base
-from app.models.enums import DietPreference, FitnessGoal, MealType, PlanStatus
 from app.models.mixins import TimestampMixin, enum_column
 
 if TYPE_CHECKING:

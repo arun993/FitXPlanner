@@ -20,8 +20,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.enums import Allergen, DietPreference, FoodKind, MealRole, PreparationState
 from app.database.base import Base
-from app.models.enums import Allergen, DietPreference, FoodKind, MealRole, PreparationState
 from app.models.mixins import TimestampMixin, enum_column
 
 if TYPE_CHECKING:

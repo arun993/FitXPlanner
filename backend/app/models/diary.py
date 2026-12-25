@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.enums import MealType
 from app.database.base import Base
-from app.models.enums import MealType
 from app.models.mixins import TimestampMixin, enum_column
 
 if TYPE_CHECKING:

@@ -22,8 +22,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database.base import Base, PortableJSON
-from app.models.enums import (
+from app.core.enums import (
     Equipment,
     ExperienceLevel,
     FitnessGoal,
@@ -31,6 +30,7 @@ from app.models.enums import (
     MuscleGroup,
     SplitType,
 )
+from app.database.base import Base, PortableJSON
 from app.models.mixins import TimestampMixin, enum_column
 
 

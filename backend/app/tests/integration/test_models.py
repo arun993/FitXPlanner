@@ -8,17 +8,7 @@ from sqlalchemy import Engine, func, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import (
-    DietPlan,
-    FoodCategory,
-    FoodDiaryEntry,
-    FoodItem,
-    ProgressRecord,
-    User,
-    UserAllergy,
-    UserProfile,
-)
-from app.models.enums import (
+from app.core.enums import (
     ActivityLevel,
     Allergen,
     DailyActivity,
@@ -30,6 +20,16 @@ from app.models.enums import (
     MealRole,
     MealType,
     PreparationState,
+)
+from app.models import (
+    DietPlan,
+    FoodCategory,
+    FoodDiaryEntry,
+    FoodItem,
+    ProgressRecord,
+    User,
+    UserAllergy,
+    UserProfile,
 )
 
 EXPECTED_TABLES = {

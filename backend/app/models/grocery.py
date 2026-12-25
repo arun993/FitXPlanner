@@ -7,8 +7,8 @@ from datetime import date
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.enums import GroceryUnit
 from app.database.base import Base
-from app.models.enums import GroceryUnit
 from app.models.mixins import TimestampMixin, enum_column
 
 

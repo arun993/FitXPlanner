@@ -8,8 +8,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Numeric, String, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database.base import Base
-from app.models.enums import (
+from app.core.enums import (
     ActivityLevel,
     Allergen,
     DailyActivity,
@@ -19,6 +18,7 @@ from app.models.enums import (
     FoodPreferenceKind,
     Gender,
 )
+from app.database.base import Base
 from app.models.mixins import TimestampMixin, enum_column
 
 if TYPE_CHECKING:

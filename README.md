@@ -96,7 +96,8 @@ Open http://localhost:5173. Vite forwards `/api` requests to the backend on port
 
 ```bash
 cd backend
-pytest                  # unit and API tests (in-memory SQLite, no server needed)
+pytest app/tests/unit   # calculation engine; needs only Python and pytest
+pytest                  # everything, including API and schema tests (in-memory SQLite)
 ruff check . && ruff format --check .
 
 cd ../frontend

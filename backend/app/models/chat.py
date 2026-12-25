@@ -5,8 +5,8 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.enums import ChatRole
 from app.database.base import Base
-from app.models.enums import ChatRole
 from app.models.mixins import enum_column
 
 
