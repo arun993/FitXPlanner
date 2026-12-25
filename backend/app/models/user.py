@@ -30,12 +30,20 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         # Emails are normalised to lower case by the service layer; the DB enforces it.
         CheckConstraint("email = lower(email)", name="email_lowercase"),
+        # Registered accounts sign in with email + password; guest accounts have neither
+        # (their long-lived access token is the only key) until they are upgraded.
+        CheckConstraint(
+            "(is_guest AND email IS NULL AND password_hash IS NULL) "
+            "OR (NOT is_guest AND email IS NOT NULL AND password_hash IS NOT NULL)",
+            name="guest_credentials",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(100))
+    is_guest: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
     # Incremented on password change / "log out everywhere"; JWTs carry it as the `ver` claim.
     token_version: Mapped[int] = mapped_column(default=0, server_default=text("0"))

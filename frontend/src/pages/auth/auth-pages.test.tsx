@@ -109,7 +109,7 @@ describe('registration page', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Welcome, Asha' }),
+      await screen.findByRole('heading', { level: 1, name: 'Set up your profile' }),
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/onboarding')
     expect(requests[0].body).toEqual({

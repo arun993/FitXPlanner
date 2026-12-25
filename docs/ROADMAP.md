@@ -6,16 +6,13 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 and 2 are verified (see the verification log). **Phase 3 (authentication and profiles) is next.**
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 3 are verified (see the verification log). **Phase 4 (body analysis API) is next.** The engine and its 31 tests already exist in `backend/app/calculators/body.py`, so Phase 4 is mostly wiring:
 
-The Phase 2 frontend already calls the auth endpoints, so Phase 3 starts on the backend:
+1. Add `POST /calculator/body-analysis` (and a `GET` that analyses the saved profile), returning BMI, BMR, TDEE, calorie target, macros, explanations and warnings from the engine.
+2. Fill the dashboard's calorie and protein tiles (they show "—" now) and add a body-analysis view with the step-by-step explanation.
+3. Check the safety paths in the browser: under 18, pregnant or breastfeeding, a medical condition, a target weight below BMI 18.5.
 
-1. Build `POST /auth/register`, `POST /auth/login`, `POST /auth/token` and `GET /auth/me` to match the [frontend contract](#api-contract-the-frontend-already-uses) below, with Argon2 hashing, PyJWT and `token_version`.
-2. Add login rate limiting, then `GET/PUT /profile` (including allergies and food likes/dislikes).
-3. Replace the onboarding placeholder (`frontend/src/pages/onboarding/OnboardingPage.tsx`) with the multi-step form, and the profile card in `pages/profile/ProfilePage.tsx` with the real profile. After saving, invalidate `CURRENT_USER_QUERY_KEY` so `has_profile` refreshes and the onboarding gate opens.
-4. Sign in end to end in the browser: register, onboarding, dashboard, sign out, sign in again.
-
-To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". Until Phase 3, the signed-in screens can only be seen in tests or with `/api/v1/auth/me` stubbed in the browser. The component gallery at `/dev/components` and the `/status` page need no sign-in.
+To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click.
 
 ## Phase overview
 
@@ -23,7 +20,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 |---|---|---|
 | 1 | Project setup, architecture, database schema, tooling | ✅ Verified on PostgreSQL 16.16, Python 3.12 and 3.11, Node 24 |
 | 2 | UI design system, app shell, sidebar, theming, page layouts | ✅ 81 frontend tests; 17 screens checked in Chromium, light and dark, desktop and phone |
-| 3 | Authentication (register/login/JWT), onboarding, profile management | ⬜ |
+| 3 | Authentication (register/login/JWT), guest accounts, onboarding, profile management | ✅ 145 backend tests (96 integration tests also on PostgreSQL), 99 frontend tests, 10 end-to-end flows in Chromium against the real API |
 | 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | 🟡 Engine and 31 unit tests done; API endpoint pending |
 | 5 | Food database import, search, calorie calculator, custom foods, recipes | 🟡 Nutrition and recipe maths with 13 unit tests done; data import and API pending |
 | 6 | Personalised diet plan generation (templates + portion optimiser) | ⬜ |
@@ -61,23 +58,35 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 - [x] Development-only component gallery at `/dev/components`, left out of production builds
 
 ### Phase 3: Authentication and profiles
-- [ ] `POST /auth/register`, `POST /auth/login`, `POST /auth/token` (Swagger), `GET /auth/me`
-- [ ] Argon2 password hashing (pwdlib), PyJWT access tokens, token versioning for "log out everywhere"
-- [ ] Login rate limiting
-- [ ] Multi-step onboarding form; `GET/PUT /profile` including allergies and food likes/dislikes
-- [ ] Settings: change password, sign out on every device
+- [x] `POST /auth/register`, `POST /auth/login`, `POST /auth/token` (Swagger "Authorize"), `GET /auth/me`
+- [x] Argon2id hashing (pwdlib, with rehash on outdated parameters), PyJWT HS256 access tokens with `token_version` revocation, the same error for an unknown email and a wrong password (with a dummy hash check, so timing matches too)
+- [x] Rate limits: sign-in 20 per 15 min per address and 5 failures per 15 min per email; 10 new accounts and 5 guest accounts per hour per address; `429` with `Retry-After`
+- [x] **Continue as guest** (requested after Phase 2): `POST /auth/guest` creates a private account with no email or password and an editable sample profile; `POST /auth/upgrade` keeps its data under a normal account; `DELETE /auth/guest` leaves it; guests expire after `GUEST_ACCOUNT_DAYS` (30)
+- [x] `GET/PUT /profile`: every onboarding field, allergies, preferred and disliked foods (system foods or the user's own; others' foods look unknown), target weight checked against the goal
+- [x] Four-step onboarding form, editable profile page, guest banner and upgrade dialog
+- [x] Settings: change password (other devices signed out), sign out on every device; for guests, create account or leave
+- [x] Migration `0265da95861f` (guest accounts), cleanup command `python -m app.database.cleanup_guests`
+- [ ] Preferred and disliked foods picker in the UI: moves to Phase 5, when the food database exists (the API already accepts them)
 
-#### API contract the frontend already uses
+#### Auth and profile API
 
-Defined in `frontend/src/services/auth.ts` and `frontend/src/types/api.ts`. All paths are under `/api/v1`, and errors use the standard envelope.
+All paths are under `/api/v1`; errors use the standard envelope. Interactive docs: `/api/docs`.
 
-| Endpoint | Request | Success | Errors the UI handles |
+| Endpoint | Purpose | Success | Main errors |
 |---|---|---|---|
-| `POST /auth/register` | `{full_name, email, password}` (password 8 to 128 characters) | `201` `{access_token, token_type: "bearer", expires_in}` | `422` with `details[].field` such as `body.email` (shown on that field); `409 conflict` for an existing email (shown above the form) |
-| `POST /auth/login` | `{email, password}` | `200`, same token body | `401 not_authenticated` "Incorrect email or password" (shown above the form); `429` when rate-limited |
-| `GET /auth/me` | `Authorization: Bearer <token>` | `200` `{id, email, full_name, has_profile}` | `401` ends the session and shows "Your session has ended" |
+| `POST /auth/register` | `{full_name, email, password}`; password 8 to 128 characters | `201` token | `409` email taken (also on `body.email`), `422`, `429` |
+| `POST /auth/login` | `{email, password}` | `200` token | `401` "Incorrect email or password.", `429` |
+| `POST /auth/token` | Same, as an OAuth2 password form for Swagger | `200` token | as login |
+| `POST /auth/guest` | Start a guest account with the sample profile | `201` token valid until the account expires | `429` |
+| `DELETE /auth/guest` | Leave the guest account: deletes it and its data | `204` | `409` for registered accounts |
+| `POST /auth/upgrade` | Guest → registered, `{full_name, email, password}`; data kept; guest token revoked | `200` new token | `409`, `422`, `429` |
+| `POST /auth/change-password` | `{current_password, new_password}`; other sessions revoked | `200` new token | `422` wrong current password (on `body.current_password`), `409` for guests |
+| `POST /auth/logout-all` | Revoke every token of the account | `204` | `409` for guests |
+| `GET /auth/me` | `{id, email, full_name, is_guest, has_profile, guest_expires_at}` | `200` | `401` |
+| `GET /profile` | The profile with allergies and food likes | `200` | `404` before onboarding |
+| `PUT /profile` | Create or replace the whole profile | `200` | `422` with field details |
 
-The client trims the email but does not lower-case it; the backend normalises it. Any `401` on a request that carried the session token ends the session, but a `401` from the sign-in form does not.
+A token is `{access_token, token_type: "bearer", expires_in}`. The client ends the session on a `401` for the session token it sent, unless the token was replaced while the request was in flight. A sign-in form `401` is shown on the form instead.
 
 ### Phase 4: Body analysis engine
 - [x] Pure-Python calculators with unit tests (`app/calculators/body.py`, 31 tests)
@@ -111,7 +120,7 @@ The client trims the email but does not lower-case it; the backend normalises it
 ### Phase 10: AI assistant
 - [ ] Backend-only OpenAI-compatible client (configurable base URL, model, key)
 - [ ] Context grounding (profile, targets, diary, matching foods with DB values)
-- [ ] Hourly/daily per-user limits, graceful provider-failure handling, chat history
+- [ ] Hourly/daily per-user limits (lower for guest accounts, as promised when guest mode was agreed), graceful provider-failure handling, chat history
 
 ### Phase 11: Hardening and deployment
 - [ ] Data-isolation tests for every user-owned resource
@@ -142,6 +151,14 @@ The client trims the email but does not lower-case it; the backend normalises it
 | 2 | Headless Chromium, 1440×900 and 390×844, light and dark: sign-in, registration errors, dashboard, collapsed sidebar, mobile drawer, settings, onboarding, 404, component gallery, modal and toast, status page, expired session | ✅ 17 screens, no console errors. `/auth/me` was stubbed in the browser for signed-in screens (the endpoint arrives in Phase 3); the status page used the real API and PostgreSQL |
 | 2 | Bug found by the browser check | ✅ Fixed: the AuthProvider cleared the query cache on a first anonymous visit, which left `/status` on "Checking…". Two regression tests fail on the old code and pass now |
 | 2 | Contrast review of the screenshots | ✅ Fixed: dark-mode danger buttons used dark text on red-500 (below 4.5:1); they now use white on red-600 in both themes |
+| 3 | `pytest` (SQLite) | ✅ 145 passed, no warnings: hashing and JWT edge cases (forged, expired, revoked, `alg: none`), registration and sign-in, rate limits, password change, sign-out everywhere, guest creation, expiry, upgrade and deletion, profile validation, replacement and isolation |
+| 3 | `pytest app/tests/integration` on PostgreSQL 16.16 | ✅ 96 passed, including the guest-credentials CHECK and the cascades from deleting a guest |
+| 3 | Migration `0265da95861f`: upgrade, `alembic check`, constraint probes, downgrade with a guest row present, upgrade again | ✅ no drift; the CHECK rejects a registered account without an email and a guest with one; downgrade deletes guest rows, then restores NOT NULL |
+| 3 | `ruff`, `pyright` | ✅ clean |
+| 3 | `npm run build`, `npm audit` | ✅ main bundle 437 KB; the form libraries (125 KB) load only with pages that have forms, and the guest upgrade form loads when its dialog opens; 0 vulnerabilities |
+| 3 | `npm test`, typecheck, lint, Prettier | ✅ 99 passed in 11 files: onboarding steps and API error routing, profile editing, guest start, upgrade and leave, password change, sign-out everywhere, a stale `401` after a token change |
+| 3 | Chromium against the real API and PostgreSQL: register → onboarding (errors, 4 steps) → dashboard; edit profile and reload; change password; sign out; old password rejected, new one accepted, back to `?next=`; continue as guest; upgrade; leave guest (dark); mobile guest start | ✅ 10 flows, no console errors, no 5xx in the API log. Database afterwards: Argon2id hashes, budget 180 and peanut allergy saved, the left guest deleted |
+| 3 | Bug found by the browser run | ✅ Fixed: radio cards and the Continue button sometimes ignored a click. Validation on blur inserted or removed an error line between mousedown and mouseup, so the content moved under the pointer. Profile forms now validate on change, with errors held back 600 ms while typing (D32). jsdom cannot see layout, so only the browser run caught it |
 | 4 | `pytest app/tests/unit` (body analysis engine) | ✅ 31 passed |
 | 5 | `pytest app/tests/unit` (nutrition and recipe maths) | ✅ 13 passed |
 
@@ -205,3 +222,11 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D26 | Self-hosted Inter (`@fontsource-variable/inter`) | No third-party font CDN, so no extra privacy exposure or CSP entry |
 | D27 | Frontend tests use Vitest 5, Testing Library and jsdom 31, which need Node 22.22+ or 24.15+ (`engines`). Node 20 reached end of life in April 2026 | jsdom has no `showModal()`, so `src/test/setup.ts` emulates it |
 | D28 | A development-only component gallery at `/dev/components` | Visual checks of every component in both themes without Storybook. `import.meta.env.DEV` keeps it out of production builds |
+| D29 | **Guest accounts** (user request): each guest is a real, private `users` row with `is_guest = true` and no email or password, enforced by the `guest_credentials` CHECK. It starts with an editable sample profile (`app/data/sample_profile.py`: a 21-year-old vegetarian student gaining weight on ₹150 a day) | A shared demo login would let visitors see each other's data. A sample profile lets a visitor see a working dashboard without typing anything; the user did not pick between this and onboarding, so the recommended option was used |
+| D30 | A guest's token lasts as long as the account (`GUEST_ACCOUNT_DAYS`, default 30) | With no password, an expired token would lock the guest out of their own data. Upgrading revokes the guest token |
+| D31 | Expired guests are deleted whenever a new guest is created, and by `python -m app.database.cleanup_guests` for cron; leaving a guest account (`DELETE /auth/guest`, after a confirmation) deletes it at once | No background scheduler to run. A guest cannot sign back in, so leaving would otherwise strand the data until expiry |
+| D32 | Profile forms validate on change with a 600 ms error delay, not on blur | A blur-time error moved the layout between mousedown and mouseup and swallowed clicks on radio cards and buttons (found in Chromium) |
+| D33 | Rate limits are in-process sliding windows (`app/core/rate_limit.py`) | Enough for the single API process in Docker Compose. Several workers would need a shared store such as Redis |
+| D34 | A wrong current password is `422` on `body.current_password`, not `401` | A `401` means "your session has ended" to the client and would sign the user out |
+| D35 | `JWT_SECRET_KEY` must be at least 32, 48 or 64 bytes for HS256, HS384 or HS512 | RFC 7518 §3.2: an HMAC key at least as long as the hash output |
+| D36 | Food likes and dislikes in `PUT /profile` accept system foods and the user's own custom foods; anything else is reported as an unknown food id | The rule that another user's record looks like it does not exist. The picker UI waits for Phase 5, when there are foods to pick |

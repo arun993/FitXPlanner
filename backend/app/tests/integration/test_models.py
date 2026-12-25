@@ -167,6 +167,25 @@ def test_email_must_be_stored_lowercase(db_session: Session) -> None:
         db_session.commit()
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"is_guest": False},  # registered account without credentials
+        {"is_guest": True, "email": "guest@example.com", "password_hash": "x"},  # guest with them
+        {"is_guest": False, "email": "half@example.com"},  # email but no password
+    ],
+)
+def test_guest_and_registered_accounts_keep_their_shape(db_session: Session, fields: dict) -> None:
+    db_session.add(User(full_name="Someone", **fields))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+
+
+def test_guest_accounts_need_no_email(db_session: Session) -> None:
+    db_session.add_all([User(full_name="Guest", is_guest=True) for _ in range(2)])
+    db_session.commit()  # NULL emails do not collide with the unique index
+
+
 def test_email_is_unique(db_session: Session) -> None:
     make_user(db_session, "same@example.com")
     db_session.add(User(email="same@example.com", password_hash="x", full_name="Other"))

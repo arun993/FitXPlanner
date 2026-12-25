@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 
+import { GuestBanner } from '@/components/auth/GuestBanner'
 import { MobileNav, Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
 import { cn } from '@/lib/cn'
@@ -68,6 +69,7 @@ export default function AppLayout() {
           tabIndex={-1}
           className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
+          <GuestBanner />
           <Outlet />
         </main>
         <footer className="mx-auto w-full max-w-7xl px-4 pb-6 text-xs text-muted sm:px-6 lg:px-8">

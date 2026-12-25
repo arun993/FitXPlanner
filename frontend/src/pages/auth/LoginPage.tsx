@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 
+import { GuestButton } from '@/components/auth/GuestButton'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -79,6 +80,8 @@ export default function LoginPage() {
           Sign in
         </Button>
       </form>
+
+      <GuestButton />
 
       <p className="mt-6 text-center text-sm text-muted">
         New to FitPlanner?{' '}

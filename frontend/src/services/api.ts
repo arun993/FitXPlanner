@@ -107,8 +107,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok) {
     // Only a rejected session token ends the session; a wrong password on the sign-in
-    // form is an ordinary 401 that the form displays.
-    if (response.status === 401 && usesSession) hooks.onUnauthorized()
+    // form is an ordinary 401 that the form displays. If the token was replaced while the
+    // request was in flight (guest upgrade, password change), the old token's 401 is stale.
+    if (response.status === 401 && usesSession && hooks.getToken() === sessionToken) {
+      hooks.onUnauthorized()
+    }
     const error = isErrorBody(payload) ? payload.error : undefined
     throw new ApiError(
       response.status,

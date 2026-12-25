@@ -1,9 +1,15 @@
 import '@testing-library/jest-dom/vitest'
 
 import { cleanup } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 
 import { session } from '@/lib/session'
+import { mockApi } from '@/test/mock-api'
+
+// No test reaches the network: unmocked API calls answer 404. Tests mock what they need.
+beforeEach(() => {
+  mockApi({})
+})
 
 afterEach(() => {
   cleanup()

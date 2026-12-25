@@ -25,10 +25,13 @@ class AppError(Exception):
     status_code: int = status.HTTP_400_BAD_REQUEST
     code: str = "bad_request"
 
-    def __init__(self, message: str, *, details: Any = None) -> None:
+    def __init__(
+        self, message: str, *, details: Any = None, headers: dict[str, str] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
         self.details = details
+        self.headers = headers
 
 
 class NotFoundError(AppError):
@@ -62,6 +65,9 @@ class RateLimitError(AppError):
     status_code = status.HTTP_429_TOO_MANY_REQUESTS
     code = "rate_limited"
 
+    def __init__(self, message: str, *, retry_after_seconds: int) -> None:
+        super().__init__(message, headers={"Retry-After": str(retry_after_seconds)})
+
 
 class ServiceUnavailableError(AppError):
     """A dependency (database, AI provider) is unavailable or not configured."""
@@ -88,7 +94,9 @@ def _http_code_name(status_code: int) -> str:
 
 
 async def _app_error_handler(_: Request, exc: AppError) -> JSONResponse:
-    headers = {"WWW-Authenticate": "Bearer"} if isinstance(exc, AuthenticationError) else None
+    headers = dict(exc.headers or {})
+    if isinstance(exc, AuthenticationError):
+        headers.setdefault("WWW-Authenticate", "Bearer")
     return JSONResponse(
         status_code=exc.status_code,
         content=jsonable_encoder(error_body(exc.code, exc.message, exc.details)),

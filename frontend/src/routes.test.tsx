@@ -19,7 +19,7 @@ describe('route guards', () => {
       auth: fakeAuth({ user: { ...TEST_USER, has_profile: false } }),
     })
 
-    expect(await pageHeading('Welcome, Asha')).toBeInTheDocument()
+    expect(await pageHeading('Set up your profile')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/onboarding')
   })
 

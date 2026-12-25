@@ -45,8 +45,9 @@ erDiagram
 
     users {
         int id PK
-        string email UK "lower-case"
-        string password_hash "Argon2id"
+        string email UK "lower-case; NULL for guests"
+        string password_hash "Argon2id; NULL for guests"
+        bool is_guest
         int token_version "JWT revocation"
     }
     user_profiles {
@@ -156,7 +157,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 
 | Table | Purpose | Keys and constraints |
 |---|---|---|
-| **users** | Accounts | `email` unique index; CHECK `email = lower(email)`; `token_version` default 0 |
+| **users** | Accounts, registered or guest | `email` unique index (guests' NULL emails do not collide); CHECK `email = lower(email)`; CHECK `guest_credentials`: a guest has neither email nor password hash, a registered account has both; `token_version` default 0. Guest rows, and through `ON DELETE CASCADE` all their data, are deleted after `GUEST_ACCOUNT_DAYS` |
 | **user_profiles** | Onboarding data (1:1) | PK = FK `user_id`; CHECKs: age 13–100, height 100–250 cm, weights 25–300 kg, body fat 3–70 % or NULL, workout days 0–7, budget > 0, meals 3–5; enum CHECKs on gender, activity, goal and diet |
 | ➕ **user_allergies** | Allergens to avoid | PK (`user_id`, `allergen`); allergen CHECK against a fixed list |
 | ➕ **user_food_preferences** | Preferred and disliked foods | PK (`user_id`, `food_item_id`); index on `food_item_id`; `preference` ∈ {preferred, disliked} |

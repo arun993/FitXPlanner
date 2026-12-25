@@ -1,7 +1,6 @@
-import { LogOut } from 'lucide-react'
 import { NavLink } from 'react-router'
 
-import { Button } from '@/components/ui/Button'
+import { SignOutButton } from '@/components/auth/SignOutButton'
 import { getSection, SECTIONS, type Section } from '@/config/sections'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/cn'
@@ -53,7 +52,7 @@ function NavItem({ section, collapsed, onNavigate }: { section: Section } & Side
 }
 
 function UserCard({ collapsed }: { collapsed?: boolean }) {
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
   if (!user) return null
 
   return (
@@ -72,17 +71,10 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
       ) : (
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{user.full_name}</p>
-          <p className="truncate text-xs text-muted">{user.email}</p>
+          <p className="truncate text-xs text-muted">{user.email ?? 'Guest account'}</p>
         </div>
       )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        icon={LogOut}
-        aria-label="Sign out"
-        title="Sign out"
-        onClick={signOut}
-      />
+      <SignOutButton variant="ghost" size="icon-sm" iconOnly />
     </div>
   )
 }

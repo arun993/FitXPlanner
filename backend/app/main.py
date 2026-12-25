@@ -15,6 +15,7 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.rate_limit import RateLimiter
 from app.schemas.common import ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    # One limiter per application instance, so each test app starts with fresh counts.
+    app.state.rate_limiter = RateLimiter()
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)

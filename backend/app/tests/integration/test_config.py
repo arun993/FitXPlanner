@@ -16,6 +16,13 @@ def test_short_jwt_secret_is_rejected() -> None:
         make_settings(jwt_secret_key="too-short")
 
 
+def test_longer_hashes_need_longer_secrets() -> None:
+    with pytest.raises(ValidationError, match="at least 64 characters for HS512"):
+        make_settings(jwt_algorithm="HS512")  # the 40-character secret is enough for HS256 only
+
+    assert make_settings(jwt_algorithm="HS512", jwt_secret_key="k" * 64).jwt_algorithm == "HS512"
+
+
 def test_cors_origins_are_split_and_trimmed() -> None:
     settings = make_settings(cors_origins=" http://localhost:5173, https://app.example.com ,")
 

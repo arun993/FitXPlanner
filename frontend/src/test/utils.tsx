@@ -9,13 +9,48 @@ import { AuthProvider } from '@/context/AuthProvider'
 import { ThemeProvider } from '@/context/ThemeProvider'
 import { ToastProvider } from '@/context/ToastProvider'
 import { routes } from '@/routes'
-import type { CurrentUser, TokenResponse } from '@/types/api'
+import type { CurrentUser, Profile, TokenResponse } from '@/types/api'
 
 export const TEST_USER: CurrentUser = {
   id: 1,
   email: 'asha@example.com',
   full_name: 'Asha Rao',
+  is_guest: false,
   has_profile: true,
+  guest_expires_at: null,
+}
+
+export const TEST_GUEST: CurrentUser = {
+  id: 2,
+  email: null,
+  full_name: 'Guest',
+  is_guest: true,
+  has_profile: true,
+  guest_expires_at: '2027-01-24T09:00:00Z',
+}
+
+/** The sample profile a guest starts with (backend/app/data/sample_profile.py). */
+export const TEST_PROFILE: Profile = {
+  age: 21,
+  gender: 'female',
+  height_cm: 160,
+  current_weight_kg: 52,
+  body_fat_pct: null,
+  activity_level: 'lightly_active',
+  daily_activity: 'desk_or_study',
+  workout_days_per_week: 3,
+  workout_experience: 'beginner',
+  fitness_goal: 'weight_gain',
+  target_weight_kg: 56,
+  diet_preference: 'vegetarian',
+  daily_budget_inr: 150,
+  meals_per_day: 5,
+  is_pregnant_or_breastfeeding: false,
+  has_medical_condition: false,
+  allergies: [],
+  preferred_foods: [],
+  disliked_foods: [],
+  updated_at: '2026-12-25T09:00:00Z',
 }
 
 export const TEST_TOKEN: TokenResponse = {

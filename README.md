@@ -11,7 +11,8 @@ FitPlanner is a full-stack fitness and nutrition planner for Indian food habits 
 Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed and pending work and the verification log.
 
 - **Phase 1 (project setup and architecture)** is complete: dependencies are pinned, the initial migration is applied to PostgreSQL 16, and the backend tests pass on SQLite and PostgreSQL.
-- **Phase 2 (UI and frontend)** is complete: the design system, the app shell with the ten sidebar sections, light and dark themes, and route guards with the onboarding gate. Sign-in and registration are built against the auth API that Phase 3 adds, so signing in works from Phase 3 onwards. Until then, `/status` and the development-only component gallery at `/dev/components` work without an account.
+- **Phase 2 (UI and frontend)** is complete: the design system, the app shell with the ten sidebar sections, light and dark themes, and route guards with the onboarding gate.
+- **Phase 3 (authentication and profiles)** is complete: registration, sign-in, a four-step onboarding form, profile editing, password change and sign-out on every device. **Continue as guest** opens the app at once with a private guest account and an editable sample profile. A guest can create an account later and keep their data. Unused guest accounts are deleted after 30 days.
 
 ## Tech stack
 
@@ -81,7 +82,9 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-The API runs at http://localhost:8000, with interactive docs at http://localhost:8000/api/docs.
+The API runs at http://localhost:8000, with interactive docs at http://localhost:8000/api/docs. To try protected endpoints there, register through `POST /api/v1/auth/register`, then use **Authorize** with your email and password.
+
+New guest sign-ups remove expired guest accounts. To also do it on a schedule (for example daily from cron), run `python -m app.database.cleanup_guests`.
 
 ### 3. Frontend
 
@@ -117,6 +120,7 @@ All configuration comes from environment variables. See `backend/.env.example` f
 |---|---|---|
 | `DATABASE_URL` | yes | `postgresql+psycopg://user:password@host:5432/dbname` |
 | `JWT_SECRET_KEY` | yes | At least 32 random characters; the API refuses to start without it |
+| `GUEST_ACCOUNT_DAYS` | no | Days before a guest account and its data are deleted (default 30) |
 | `CORS_ORIGINS` | no | Comma-separated browser origins allowed to call the API |
 | `AI_API_KEY` | no | Enables the AI assistant; leave empty to disable |
 | `AI_BASE_URL` | no | Any OpenAI-compatible endpoint, e.g. `http://localhost:11434/v1` for Ollama |

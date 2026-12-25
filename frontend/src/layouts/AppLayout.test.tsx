@@ -80,8 +80,7 @@ describe('app shell', () => {
       await screen.findByRole('heading', { level: 1, name: 'Progress Tracker' }),
     ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/progress')
-    // A closed dialog is hidden, so it has no accessible name to query by.
-    expect(screen.getByRole('dialog', { hidden: true })).not.toHaveAttribute('open')
+    expect(drawer).not.toHaveAttribute('open')
     expect(menuButton).toHaveAttribute('aria-expanded', 'false')
   })
 

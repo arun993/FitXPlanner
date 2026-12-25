@@ -141,7 +141,8 @@ frontend/src/
 | Secrets | Environment variables only (`JWT_SECRET_KEY`, `AI_API_KEY`, DB password); `.env` is git-ignored; the app refuses to start without a strong JWT secret |
 | CORS | Explicit allow-list from `CORS_ORIGINS`; production is same-origin behind nginx |
 | AI abuse and cost | Per-user hourly and daily limits, message length cap, output token cap, request timeout |
-| Brute force | Login attempts rate-limited per IP and email |
+| Brute force | Sign-in rate-limited per address (20 per 15 min) and failed attempts per email (5 per 15 min); account and guest creation limited per address; `429` with `Retry-After`. An unknown email and a wrong password give the same message and take the same time (a dummy hash is checked) |
+| Guest accounts | A private account per guest, with no email or password; its token lasts as long as the account (30 days by default), after which the account and its data are deleted. Upgrading to a registered account revokes the guest token. Guests cannot change a password or sign out everywhere |
 | XSS | React escaping, no raw HTML rendering of AI output, CSP header in nginx |
 | Data minimisation | Age instead of date of birth; health flags are two booleans, not free-text conditions |
 

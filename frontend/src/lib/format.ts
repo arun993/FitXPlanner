@@ -6,8 +6,35 @@ const longDate = new Intl.DateTimeFormat('en-IN', {
   month: 'long',
 })
 
+const fullDate = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+})
+const decimal = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 })
+
 export function formatLongDate(date: Date): string {
   return longDate.format(date)
+}
+
+/** "24 January 2027" */
+export function formatDate(value: Date | string): string {
+  return fullDate.format(typeof value === 'string' ? new Date(value) : value)
+}
+
+/** "₹1,250" (whole rupees: prices are estimates) */
+export function formatRupees(amount: number): string {
+  return rupees.format(amount)
+}
+
+/** "61.5", "1,250" */
+export function formatNumber(value: number): string {
+  return decimal.format(value)
 }
 
 /** "Asha Rao" -> "AR"; "asha" -> "A". */

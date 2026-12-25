@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 
+import { GuestButton } from '@/components/auth/GuestButton'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -101,11 +102,12 @@ export default function RegisterPage() {
         <Button type="submit" size="lg" fullWidth loading={isSubmitting}>
           Create account
         </Button>
+        <p className="text-center text-xs text-muted">
+          FitPlanner gives educational guidance, not medical advice.
+        </p>
       </form>
 
-      <p className="mt-4 text-center text-xs text-muted">
-        FitPlanner gives educational guidance, not medical advice.
-      </p>
+      <GuestButton />
       <p className="mt-6 text-center text-sm text-muted">
         Already have an account?{' '}
         <Link

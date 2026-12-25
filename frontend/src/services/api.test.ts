@@ -82,6 +82,23 @@ describe('apiRequest', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
   })
 
+  it('ignores a 401 for a token that was replaced while the request was in flight', async () => {
+    sessionToken = 'guest-token'
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        sessionToken = 'upgraded-token' // the upgrade finished first
+        return new Response(JSON.stringify(errorBody('not_authenticated', 'Ended')), {
+          status: 401,
+        })
+      }),
+    )
+
+    await expect(api.get('/profile')).rejects.toBeInstanceOf(ApiError)
+
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
   it('lets an explicit Authorization header win over the session token', async () => {
     sessionToken = 'old-token'
     const requests = mockApi({ 'GET /api/v1/auth/me': { status: 401, body: errorBody('x', 'No') } })
