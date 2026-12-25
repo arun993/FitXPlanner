@@ -6,6 +6,7 @@ import { PlanView } from '@/components/diet/PlanView'
 import { Alert } from '@/components/ui/Alert'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { planVersion } from '@/lib/diet'
 import { planQueryKey } from '@/lib/queryKeys'
 import { getPlan } from '@/services/diet'
 
@@ -41,7 +42,7 @@ export default function DietPlanPage() {
       {plan.isPending && Number.isInteger(id) && <Skeleton className="h-96 w-full rounded-card" />}
       {plan.data && (
         <PlanView
-          key={`${plan.data.id}-${plan.data.updated_at}`}
+          key={planVersion(plan.data)}
           plan={plan.data}
           onDeleted={() => void navigate('/diet/history', { replace: true })}
         />

@@ -1,4 +1,4 @@
-import { Plus, TriangleAlert, X } from 'lucide-react'
+import { ArrowLeftRight, Plus, Shuffle, TriangleAlert, X } from 'lucide-react'
 import { useId, useState } from 'react'
 
 import { FoodSearch } from '@/components/foods/FoodSearch'
@@ -26,9 +26,11 @@ interface ItemRowProps {
   canRemove: boolean
   onChange: (quantity: string) => void
   onRemove: () => void
+  /** Compare foods that could take this one's place; absent while edits are unsaved. */
+  onReplace?: () => void
 }
 
-function ItemRow({ item, canRemove, onChange, onRemove }: ItemRowProps) {
+function ItemRow({ item, canRemove, onChange, onRemove, onReplace }: ItemRowProps) {
   const inputId = useId()
   const error = quantityError(item.quantity)
   const nutrients = itemNutrients(item)
@@ -73,6 +75,15 @@ function ItemRow({ item, canRemove, onChange, onRemove }: ItemRowProps) {
         <Button
           variant="ghost"
           size="icon"
+          icon={ArrowLeftRight}
+          aria-label={`Replace ${item.food.name}`}
+          title={onReplace ? 'Compare foods that could replace it' : 'Save your changes first'}
+          disabled={!onReplace}
+          onClick={onReplace}
+        />
+        <Button
+          variant="ghost"
+          size="icon"
           icon={X}
           aria-label={`Remove ${item.food.name}`}
           disabled={!canRemove}
@@ -106,10 +117,23 @@ interface MealCardProps {
   warnAllergens?: readonly Allergen[]
   onChange: (meal: EditableMeal) => void
   onAddFood: (food: FoodSummary) => void
+  /** Swapping needs the saved plan, so it is offered only without unsaved edits. */
+  locked: boolean
+  onReplaceFood: (item: EditableItem) => void
+  onOtherMeals: () => void
 }
 
-/** One meal of a plan: its foods with editable grams, and a search to add a food. */
-export function MealCard({ meal, warnAllergens, onChange, onAddFood }: MealCardProps) {
+/** One meal of a plan: its foods with editable grams, a search to add a food, and ways to
+ * swap a food or the whole meal. */
+export function MealCard({
+  meal,
+  warnAllergens,
+  onChange,
+  onAddFood,
+  locked,
+  onReplaceFood,
+  onOtherMeals,
+}: MealCardProps) {
   const [adding, setAdding] = useState(false)
   const totals = mealTotals(meal)
   const label = MEAL_LABELS[meal.mealType]
@@ -148,10 +172,28 @@ export function MealCard({ meal, warnAllergens, onChange, onAddFood }: MealCardP
               onRemove={() =>
                 onChange({ ...meal, items: meal.items.filter((row) => row.key !== item.key) })
               }
+              onReplace={locked || item.id === null ? undefined : () => onReplaceFood(item)}
             />
           ))}
         </ul>
-        {adding ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {!adding && (
+            <Button variant="ghost" size="sm" icon={Plus} onClick={() => setAdding(true)}>
+              Add a food
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={Shuffle}
+            disabled={locked}
+            title={locked ? 'Save your changes first' : undefined}
+            onClick={onOtherMeals}
+          >
+            Other meals
+          </Button>
+        </div>
+        {adding && (
           <div className="mt-3">
             <FoodSearch
               label={`Add a food to ${label.toLowerCase()}`}
@@ -163,16 +205,6 @@ export function MealCard({ meal, warnAllergens, onChange, onAddFood }: MealCardP
               }}
             />
           </div>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={Plus}
-            className="mt-2"
-            onClick={() => setAdding(true)}
-          >
-            Add a food
-          </Button>
         )}
       </CardContent>
     </Card>

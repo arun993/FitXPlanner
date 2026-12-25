@@ -99,6 +99,10 @@ export const routes: RouteObject[] = [
                     ...lazyPage(() => import('@/pages/calculator/CalculatorPage')),
                   },
                   // Under /calculator, so the Calorie Calculator item stays highlighted.
+                  {
+                    path: 'calculator/prices',
+                    ...lazyPage(() => import('@/pages/calculator/PricesPage')),
+                  },
                   ...['calculator/foods/new', 'calculator/foods/:foodId/edit'].map((path) => ({
                     path,
                     ...lazyPage(() => import('@/pages/calculator/CustomFoodPage')),

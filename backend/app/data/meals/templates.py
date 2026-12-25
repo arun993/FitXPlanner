@@ -94,6 +94,26 @@ SNACK = frozenset({MealType.MID_MORNING_SNACK, MealType.EVENING_SNACK})
 MAIN = frozenset({MealType.LUNCH, MealType.DINNER})
 
 
+# Foods that can stand in for each other in a dish, for cheaper swaps and "replace this
+# food". A template item names its group; an item without one is not swapped (the eggs of
+# an omelette, the oats of porridge).
+SWAP_GROUPS: dict[str, tuple[str, ...]] = {
+    # Proteins cooked in a curry or bhurji: paneer can become soya chunks (brief §7).
+    "curry-protein": (
+        PANEER, TOFU, SOYA_CHUNKS, SOYA_BEAN, CHANA, RAJMA, EGG_BOILED, CHICKEN, *FISH,
+    ),
+    "dal": (TOOR, MOONG, MASOOR),
+    "roti-flour": ROTI_FLOURS,
+    "cooked-rice": (RICE, "dish-rice-brown-cooked"),
+    "milk": (*MILKS, "ifct-l001"),  # and buffalo milk
+    "oil": (*OILS, GHEE),
+    "bread": BREADS,
+    "nuts": (PEANUTS, ALMOND),
+    "vegetables": (*VEGETABLES, PEAS),
+    "fruits": FRUITS,
+}  # fmt: skip
+
+
 @dataclass(frozen=True)
 class TemplateItem:
     foods: tuple[str, ...]
@@ -104,6 +124,7 @@ class TemplateItem:
     vary: bool = False  # pick any allowed food (seeded) instead of the first
     optional: bool = False  # leave out when no food is allowed
     main: bool = False  # the meal's main food: avoided in a second meal of the same day
+    swap: str | None = None  # the SWAP_GROUPS group it may be swapped within
 
 
 def item(
@@ -116,9 +137,10 @@ def item(
     vary: bool = False,
     optional: bool = False,
     main: bool = False,
+    swap: str | None = None,
 ) -> TemplateItem:
     choices = (foods,) if isinstance(foods, str) else foods
-    return TemplateItem(choices, usual, low, high, step, vary, optional, main)
+    return TemplateItem(choices, usual, low, high, step, vary, optional, main, swap)
 
 
 @dataclass(frozen=True)
@@ -135,19 +157,19 @@ class MealTemplate:
 
 
 def oil(usual: float = 5) -> TemplateItem:
-    return item(OILS, usual, 5, 10, 5)
+    return item(OILS, usual, 5, 10, 5, swap="oil")
 
 
 def roti(usual: float = 60, high: float = 150) -> TemplateItem:
-    return item(ROTI_FLOURS, usual, 30, high, 30)
+    return item(ROTI_FLOURS, usual, 30, high, 30, swap="roti-flour")
 
 
 def milk(usual: float = 200, low: float = 100, high: float = 300) -> TemplateItem:
-    return item(MILKS, usual, low, high, 50)
+    return item(MILKS, usual, low, high, 50, swap="milk")
 
 
 def vegetables(usual: float = 100) -> TemplateItem:
-    return item(VEGETABLES, usual, 50, 200, 25, vary=True)
+    return item(VEGETABLES, usual, 50, 200, 25, vary=True, swap="vegetables")
 
 
 def onion(usual: float = 30) -> TemplateItem:
@@ -159,11 +181,26 @@ def tomato(usual: float = 50) -> TemplateItem:
 
 
 def rice(usual: float = 200) -> TemplateItem:
-    return item(RICE, usual, 100, 450, 25)
+    return item(RICE, usual, 100, 450, 25, swap="cooked-rice")
 
 
 def bread() -> TemplateItem:
-    return item(BREADS, 64, 32, 128, 32)
+    return item(BREADS, 64, 32, 128, 32, swap="bread")
+
+
+def dal(food: str) -> TemplateItem:
+    return item(food, 150, 75, 300, 25, main=True, swap="dal")
+
+
+def protein(
+    foods: str | tuple[str, ...], usual: float, low: float, high: float, step: float, **extra: bool
+) -> TemplateItem:
+    """The protein of a curry or bhurji, which may be swapped for another such protein."""
+    return item(foods, usual, low, high, step, main=True, swap="curry-protein", **extra)
+
+
+def fruit(usual: float, low: float, high: float) -> TemplateItem:
+    return item(FRUITS, usual, low, high, 50, vary=True, swap="fruits")
 
 
 def side(foods: str | tuple[str, ...], usual: float, high: float, step: float) -> TemplateItem:
@@ -185,7 +222,8 @@ TEMPLATES: tuple[MealTemplate, ...] = (
     )),
     T("upma", "Vegetable upma", B, (
         item(SEMOLINA, 50, 30, 100, 10, main=True),
-        item((CARROT, PEAS, CAPSICUM), 50, 25, 100, 25, vary=True), onion(20), oil(),
+        item((CARROT, PEAS, CAPSICUM), 50, 25, 100, 25, vary=True, swap="vegetables"),
+        onion(20), oil(),
         side(PEANUTS, 10, 20, 5),
     )),
     T("oats-milk", "Oats porridge with milk and banana", B, (
@@ -205,7 +243,7 @@ TEMPLATES: tuple[MealTemplate, ...] = (
         item(RAGI, 30, 20, 70, 10, main=True), milk(250, 150, 400), side(BANANA, 100, 150, 50),
     )),
     T("paneer-bhurji-roti", "Paneer bhurji with roti", B, (
-        item((PANEER, TOFU), 75, 50, 150, 25, main=True), onion(20), tomato(25), oil(),
+        protein((PANEER, TOFU), 75, 50, 150, 25), onion(20), tomato(25), oil(),
         roti(60, 120),
     ), ((TOFU, "Tofu bhurji with roti"),)),
     T("tofu-bhurji-toast", "Tofu bhurji with toast", B, (
@@ -221,13 +259,13 @@ TEMPLATES: tuple[MealTemplate, ...] = (
         bread(), item(PEANUT_BUTTER, 16, 16, 48, 8, main=True), item(BANANA, 100, 50, 200, 50),
     )),
     # Snacks
-    T("fruit", "Seasonal fruit", SNACK, (item(FRUITS, 150, 100, 300, 50, vary=True),)),
+    T("fruit", "Seasonal fruit", SNACK, (fruit(150, 100, 300),)),
     T("roasted-chana", "Roasted chana", SNACK, (item(CHANA_WHOLE, 30, 20, 80, 10, main=True),)),
     T("peanuts-fruit", "Peanuts and fruit", SNACK, (
-        item(PEANUTS, 20, 10, 40, 5, main=True), item(FRUITS, 100, 100, 200, 50, vary=True),
+        item(PEANUTS, 20, 10, 40, 5, main=True, swap="nuts"), fruit(100, 100, 200),
     )),
     T("curd-fruit", "Curd with fruit", SNACK, (
-        item(CURD, 150, 100, 300, 50, main=True), item(FRUITS, 100, 50, 150, 50, vary=True),
+        item(CURD, 150, 100, 300, 50, main=True), fruit(100, 50, 150),
     )),
     T("milk", "A glass of milk", SNACK, (milk(200, 150, 400),)),
     T("sprouts", "Sprouts salad", SNACK, (
@@ -244,57 +282,57 @@ TEMPLATES: tuple[MealTemplate, ...] = (
     )),
     # Lunch and dinner
     T("rice-toor-dal", "Rice, toor dal and vegetables", MAIN, (
-        rice(), item(TOOR, 150, 75, 300, 25, main=True), vegetables(), oil(), curd_side(),
+        rice(), dal(TOOR), vegetables(), oil(), curd_side(),
     )),
     T("roti-moong-dal", "Roti, moong dal and vegetables", MAIN, (
-        roti(), item(MOONG, 150, 75, 300, 25, main=True), vegetables(), oil(), curd_side(),
+        roti(), dal(MOONG), vegetables(), oil(), curd_side(),
     )),
     T("roti-masoor-dal", "Roti, masoor dal and vegetables", MAIN, (
-        roti(), item(MASOOR, 150, 75, 300, 25, main=True), vegetables(), oil(), curd_side(),
+        roti(), dal(MASOOR), vegetables(), oil(), curd_side(),
     )),
     T("roti-rajma", "Roti, rajma and salad", MAIN, (
-        roti(), item(RAJMA, 150, 75, 300, 25, main=True), item(CUCUMBER, 50, 25, 100, 25),
+        roti(), protein(RAJMA, 150, 75, 300, 25), item(CUCUMBER, 50, 25, 100, 25),
         onion(), oil(), curd_side(),
     )),
     T("rajma-chawal", "Rajma chawal", MAIN, (
-        rice(), item(RAJMA, 150, 75, 300, 25, main=True), onion(), tomato(), oil(),
+        rice(), protein(RAJMA, 150, 75, 300, 25), onion(), tomato(), oil(),
     )),
     T("rice-chana", "Rice and chana curry", MAIN, (
-        rice(), item(CHANA, 150, 75, 300, 25, main=True), onion(), tomato(), oil(),
+        rice(), protein(CHANA, 150, 75, 300, 25), onion(), tomato(), oil(),
     )),
     T("roti-paneer-peas", "Roti, paneer and peas", MAIN, (
-        roti(), item((PANEER, TOFU), 75, 50, 200, 25, main=True), item(PEAS, 50, 25, 100, 25),
+        roti(), protein((PANEER, TOFU), 75, 50, 200, 25), item(PEAS, 50, 25, 100, 25),
         tomato(), oil(),
     ), ((TOFU, "Roti, tofu and peas"),)),
     T("soya-chunk-rice", "Soya chunk curry with rice", MAIN, (
-        item(SOYA_CHUNKS, 30, 20, 70, 10, main=True), rice(), onion(), tomato(), oil(),
+        protein(SOYA_CHUNKS, 30, 20, 70, 10), rice(), onion(), tomato(), oil(),
     )),
     T("roti-soya-bean", "Roti and soya bean curry", MAIN, (
-        roti(), item(SOYA_BEAN, 100, 50, 250, 25, main=True), onion(), tomato(), oil(),
+        roti(), protein(SOYA_BEAN, 100, 50, 250, 25), onion(), tomato(), oil(),
     )),
     T("curd-rice", "Curd rice and salad", MAIN, (
         rice(), item(CURD, 150, 100, 300, 50, main=True), item(CUCUMBER, 50, 25, 100, 25),
         oil(),
     )),
     T("khichdi", "Moong dal khichdi", MAIN, (
-        rice(150), item(MOONG, 150, 75, 300, 25, main=True), item((GHEE, *OILS), 5, 5, 10, 5),
+        rice(150), dal(MOONG), item((GHEE, *OILS), 5, 5, 10, 5, swap="oil"),
         curd_side(),
     )),
     T("egg-curry-roti", "Egg curry with roti", MAIN, (
-        item(EGG_BOILED, 100, 50, 200, 50, main=True), roti(), onion(), tomato(), oil(),
+        protein(EGG_BOILED, 100, 50, 200, 50), roti(), onion(), tomato(), oil(),
     )),
     T("egg-curry-rice", "Egg curry with rice", MAIN, (
-        item(EGG_BOILED, 100, 50, 200, 50, main=True), rice(), onion(), tomato(), oil(),
+        protein(EGG_BOILED, 100, 50, 200, 50), rice(), onion(), tomato(), oil(),
     )),
     T("chicken-rice", "Chicken curry with rice", MAIN, (
-        item(CHICKEN, 120, 80, 250, 10, main=True), rice(), onion(40), tomato(), oil(),
+        protein(CHICKEN, 120, 80, 250, 10), rice(), onion(40), tomato(), oil(),
     )),
     T("chicken-roti", "Chicken curry with roti and salad", MAIN, (
-        item(CHICKEN, 120, 80, 250, 10, main=True), roti(), onion(), tomato(),
+        protein(CHICKEN, 120, 80, 250, 10), roti(), onion(), tomato(),
         item(CUCUMBER, 50, 25, 100, 25), oil(),
     )),
     T("fish-rice", "Fish curry with rice", MAIN, (
-        item(FISH, 120, 80, 250, 10, vary=True, main=True), rice(), onion(), tomato(), oil(),
+        protein(FISH, 120, 80, 250, 10, vary=True), rice(), onion(), tomato(), oil(),
     )),
 )  # fmt: skip
 

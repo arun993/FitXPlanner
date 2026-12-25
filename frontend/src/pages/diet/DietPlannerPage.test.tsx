@@ -135,6 +135,7 @@ describe('diet planner', () => {
               price_inr: 650,
               price_quantity_g: 1000,
               price_unit_label: '1 kg',
+              is_your_price: false,
             },
           }),
         },

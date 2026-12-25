@@ -19,6 +19,8 @@ export const MEAL_LABELS: Record<MealType, string> = {
 /** One food in a plan while the user edits it. `quantity` is what they typed. */
 export interface EditableItem {
   key: string
+  /** The saved item's id; null until a newly added food is saved. */
+  id: number | null
   food: FoodSummary
   quantity: string
   costPer100g: number | null
@@ -46,6 +48,7 @@ export function planToEditable(plan: DietPlan): EditableMeal[] {
     targetKcal: meal.target_kcal,
     items: meal.items.map((item) => ({
       key: `saved-${item.id}`,
+      id: item.id,
       food: item.food,
       quantity: String(item.quantity_g),
       costPer100g: item.cost_per_100g_inr,
@@ -58,6 +61,7 @@ export function planToEditable(plan: DietPlan): EditableMeal[] {
 export function newEditableItem(food: FoodSummary, costPer100g: number | null): EditableItem {
   return {
     key: newKey(),
+    id: null,
     food,
     quantity: String(food.serving_unit === 'g' ? 100 : food.serving_size_g),
     costPer100g,
@@ -172,4 +176,28 @@ export function portionNote(food: FoodSummary, quantity: number): string | null 
     notes.push('raw weight')
   }
   return notes.length ? notes.join(' · ') : null
+}
+
+const MINUS = '\u2212'
+
+/** "+12 kcal", "−3.5 g", "no change": a difference shown next to an option. */
+export function formatChange(value: number, unit: string, digits = 0): string {
+  const rounded = Number(value.toFixed(digits))
+  if (rounded === 0) return 'no change'
+  const sign = rounded > 0 ? '+' : MINUS
+  return `${sign}${formatNumber(Math.abs(rounded), digits)} ${unit}`
+}
+
+/** "₹12 cheaper", "₹5 more", "same cost", or "price unknown". */
+export function formatCostChange(value: number | null): string {
+  if (value === null) return 'price unknown'
+  const rupees = Math.round(value)
+  if (rupees === 0) return 'about the same cost'
+  return rupees < 0 ? `₹${formatNumber(-rupees, 0)} cheaper` : `₹${formatNumber(rupees, 0)} more`
+}
+
+/** A key that changes whenever the saved plan changes, for restarting the editor. */
+export function planVersion(plan: DietPlan): string {
+  const foods = plan.meals.map((meal) => meal.items.map((i) => `${i.food.id}:${i.quantity_g}`))
+  return `${plan.id}-${plan.updated_at}-${JSON.stringify(foods)}-${plan.name}-${plan.status}`
 }

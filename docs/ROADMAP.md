@@ -6,18 +6,18 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 6 are verified (see the verification log). **Phase 7 (budget optimisation and replacement) is next.**
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 7 are verified (see the verification log). **Phase 8 (food diary and progress tracker) is next.**
 
-What Phase 7 can build on:
+What Phase 8 can build on:
 
-- Plans store each meal's `template_key` (D58), so "replace this meal" can draw another template for the same slot and re-run `optimise_portions` for that meal only (`app/calculators/diet.py`).
-- Items carry the food's `meal_role`, so "replace this food" can search the same role among foods the user can eat (`diet_service.Eater.can_eat`) and scale the candidate to the original's protein (protein foods) or calories (others).
-- Costs already go through `food_service.cost_per_100g`; per-user prices (`user_food_prices`, table exists since Phase 1) should plug in there so the calculator, recipes and plans all use them.
-- Plans over budget already get an `over_budget` warning with the amount (D68); Phase 7 turns it into cheaper same-role swaps.
+- `food_diary` and `progress_records` tables exist since Phase 1, with range CHECKs and one check-in per day. Diary entries snapshot their nutrients (D7): compute them with `nutrients_for_grams` in `app/services/diet_service.py` from the food's per-100 g values at save time.
+- The Calorie Calculator's food search (`FoodSearch`) and the plan's `MEAL_LABELS` cover adding foods to breakfast, lunch, evening snack and dinner; "log today's plan" can copy the current plan's meals (`GET /diet/current?saved=true`).
+- Targets come from `GET /calculator/body-analysis`; Recharts 3 is installed for the charts.
+- The client sends the user's local calendar date for diary and progress entries (ARCHITECTURE §8), so the server's UTC clock never moves an entry to another day.
 
-Then: protein-per-₹ and kcal-per-₹ ranking, `POST /diet/{id}/replace-meal`, item alternatives with a side-by-side comparison, per-user price overrides with their API and UI.
+Then: `GET/POST/PUT/DELETE /diary`, daily totals against targets with progress bars, `POST /progress` and `GET /progress/history`, the weight chart, weekly and monthly summaries and goal completion, and the Food Diary and Progress Tracker pages.
 
-To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click. `stack_up` also loads the food catalog.
+To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click; only 5 guests can start per hour from one address, so long browser runs restart the API between suites.
 
 ## Phase overview
 
@@ -29,7 +29,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | ✅ API, dashboard targets and a step-by-step analysis page; safety paths checked in Chromium |
 | 5 | Food database import, search, calorie calculator, custom foods, recipes | ✅ 525 foods from IFCT 2017 and USDA SR28 with sources; 251 backend tests (167 integration tests also on PostgreSQL), 138 frontend tests, 14 checks in Chromium |
 | 6 | Personalised diet plan generation (templates + portion optimiser) | ✅ 37 Indian meal templates, portion optimiser, plan API and Diet Planner page; 386 backend tests (190 integration tests also on PostgreSQL), 157 frontend tests, 11 checks in Chromium |
-| 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ⬜ |
+| 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ✅ Cheaper swaps in new plans, side-by-side meal and food replacement, best value per ₹, your own prices everywhere; 423 backend tests (209 integration tests also on PostgreSQL), 165 frontend tests, 9 checks in Chromium |
 | 8 | Food diary, progress tracker, charts | ⬜ |
 | 9 | Workout planner, exercise library, grocery planner | ⬜ |
 | 10 | AI fitness assistant (OpenAI-compatible, grounded in user data and food DB) | ⬜ |
@@ -122,9 +122,14 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 - [x] Migration `72309427ae18`: `diet_plans.target_fibre_g`, `diet_meals.template_key`
 
 ### Phase 7: Budget optimisation and replacement
-- [ ] Protein-per-rupee and calorie-per-rupee ranking, cheaper same-role swaps
-- [ ] `POST /diet/{id}/replace-meal`, item alternatives and replacement, side-by-side comparison
-- [ ] Per-user price overrides
+- [x] Budget maths (`app/calculators/budget.py`): value per ₹, like-for-like portions (protein, energy or weight), realistic-swap limits, cheapest savings; 17 unit tests with the meal-name rules
+- [x] Swap groups in the templates (curry proteins, dals, roti flours, cooked rice, milks, oils, breads, nuts, vegetables, fruit), so paneer can become soya chunks but an omelette's eggs stay eggs
+- [x] Generation fits the budget: while a plan is over budget, the biggest saving within a swap group is applied and the day is re-sized; meal names follow ("Roti, soya chunks and peas")
+- [x] `GET /foods/value?metric=protein|kcal`: foods the user can eat ranked per ₹ with their prices
+- [x] `GET /diet/{id}/meals/{meal}/options` and `POST /diet/{id}/replace-meal`: other meals for a slot, sized for what the rest of the day leaves, compared side by side
+- [x] `GET /diet/{id}/items/{item}/alternatives` and `POST /diet/{id}/items/{item}/replace`: substitutes with matched portions and their change in calories, protein and cost, cheapest first
+- [x] Per-user prices: `GET /prices`, `PUT /prices/{food}`, `DELETE /prices/{food}`, used by every cost (calculator, recipes, plans, rankings) through one price book
+- [x] UI: replace-food and other-meals dialogs, a best-value card on the Diet Planner, a "Your prices" page, and links to it from the plan's cost
 
 ### Phase 8: Diary and progress
 - [ ] `GET/POST/PUT/DELETE /diary`, daily totals vs targets, charts
@@ -203,6 +208,13 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | 6 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 157 passed in 21 files; the planner pages are separate chunks (the plan editor 12 kB); 0 vulnerabilities |
 | 6 | Chromium against the real API and PostgreSQL: guest generates a plan; editing grams updates the day total at once; discard; save as current plan; add a food to a meal and reload; regenerate (asks first for an unsaved plan); history and a saved plan's page; dashboard meals; a profile change marks the plan outdated; a vegan plan within ₹120; another account cannot open the plan; phone width | ✅ 11 checks; only the expected `404`s ("no plan yet" for new guests, and the other account's plan); no 5xx; no horizontal overflow at 390 px |
 | 6 | Problems found by the browser run | ✅ Fixed: (1) oils and ghee were labelled "raw weight"; notes now say "dry weight" only for grains, pulses and nuts, "raw weight" only for vegetables, fruit, meat, fish and eggs, and "flour for 3 rotis" for roti flour; (2) on phones the day total came after all five meals and now comes first; (3) the dashboard showed a plan the user was only trying out and now shows the saved plan they follow (`GET /diet/current?saved=true`) |
+| 7 | `pytest app/tests/unit` with a Python that has no packages installed | ✅ 214 passed: value per ₹, ranking, matched portions on whole steps (three eggs, 40 g of soya chunks for 100 g of paneer), unrealistic swaps left out, cheapest-first options, best saving, swap limits, meal names after swaps (including a second swap and going back), and a zero fibre target |
+| 7 | `pytest` (SQLite) / integration tests on PostgreSQL 16.16 | ✅ 423 / 209 passed: 19 budget tests (your price in food details, the calculator, plans and dishes; prices private per user; dishes and own foods refused; validation; protein and energy rankings for a vegan with a soy allergy; your price moving a food up; paneer swapped out on a ₹60 budget with more protein per ₹; meal options and applying the shown option; food alternatives matched on protein, cheapest first; replacing with matched or chosen grams; refusals; isolation) |
+| 7 | Tight budgets on the seeded catalog (four profiles, two seeds each, protein target 138 g) | ✅ ₹59 and ₹61 on ₹60 (vegetarian), ₹59 and ₹82 on ₹80 (non-vegetarian), ₹53 and ₹54 on ₹50 (vegan), ₹121 and ₹136 on ₹200; every plan over its budget says by how much; 190 to 530 ms per plan with swaps |
+| 7 | `ruff`, `pyright`, `alembic check` | ✅ clean, no drift (no schema change in this phase) |
+| 7 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 165 passed in 23 files; the prices page is its own 6 kB chunk; 0 vulnerabilities |
+| 7 | Chromium against the real API and PostgreSQL: best value for protein and energy; replace a food from the comparison table; replace a meal from its options; swaps wait for unsaved edits; set your price for paneer; the calculator uses it; a ₹60 budget; dark theme; phone width | ✅ 9 checks (and the Phase 6 suite again, 11 checks); only the expected "no plan yet" `404`s; no 5xx; no horizontal overflow at 390 px, and every Use button is on screen |
+| 7 | Problems found while testing | ✅ Fixed: (1) meal options were sized for the protein the rest of the day still needed, so on a protein-rich day they came out 150 kcal small; they now get at least the meal's own share of each target; (2) after a swap the editor kept showing the old food, because changing only a meal's foods did not change the plan's `updated_at`; the plan is now marked changed and the editor also keys on its contents; (3) tiny oil swaps (under ₹1) cost a full re-optimisation each and added noise to meal names; swaps must now save at least ₹1 or 1 % of the budget, and only main foods are mentioned in names; (4) a zero fibre target (left for one meal) divided by zero in the optimiser; (5) on phones the food comparison table was wider than the dialog, which hid the cost and the Use button behind a sideways scroll; phones now show energy and protein under the food's name |
 
 ## Environment blockers
 
@@ -305,3 +317,11 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D66 | The plan page edits on the page with live totals (per 100 g × grams, the API's formula) and saves with one `PUT`; warnings refresh from the server after saving | Instant feedback without a request per keystroke; one source for the warning rules |
 | D67 | `GET /diet/current` returns the unsaved plan first, else the current saved plan; with `?saved=true` only the saved plan the user follows; `404` when there is none | The planner shows the plan being worked on; the dashboard shows the plan being followed |
 | D68 | Plan warnings: calories more than 5 % off, protein more than 5 % short, cost more than 2 % over the budget, fibre more than 20 % short (information only) | Small misses from rounding to practical portions are normal; larger ones are reported with numbers and diet-aware suggestions |
+| D69 | Every cost goes through one per-request `PriceBook` (`app/services/price_service.py`): your price for a system food, else FitPlanner's estimate; a dish is the sum of its ingredients; your own foods keep the price on the food | One rule for the calculator, recipes, plans and rankings, so a price you set changes them all at once. A price on a dish would contradict its ingredients' prices |
+| D70 | Swaps happen within swap groups named on template items (curry proteins, dals, roti flours, cooked rice, milks, oils, breads, nuts, vegetables, fruit), not across a whole meal role. Generation never swaps an item without a group; "replace this food" falls back to everyday foods of the same role | A role-wide swap could turn an omelette's eggs into dal. Groups keep the dish recognisable while still allowing the brief's example, paneer to soya chunks |
+| D71 | Substitutes keep the protein (protein foods, dairy), the energy (staples, fats, others) or the weight (vegetables, fruit), rounded to the food's step. A swap is left out above 3 times the weight or 600 g, or when matching protein changes energy by more than half (at least 60 kcal); a budget swap may not lose more than 10 % of the protein | Like-for-like by what the food is in the meal for; the limits drop swaps nobody would make (550 g of curd for 100 g of paneer) |
+| D72 | When a new plan is over budget, up to 6 swaps are made, each the biggest saving available, of at least ₹1 or 1 % of the budget, and kept only if the re-sized day costs less. Meal names follow the swap, with a note when the food is not named ("Moong dal khichdi (sunflower oil instead of ghee)"), for main foods only | Each swap re-sizes the whole day (about 0.2 s), so trivial swaps are not worth it; the user should see what changed |
+| D73 | Meal options are the slot's other templates, sized for the meal's calories and what the rest of the day leaves of protein, carbohydrate, fat and budget (at least the meal's own share), ranked by the optimiser's objective, top 4. They are deterministic for a plan and meal, so the option applied is the one shown | A like-for-like comparison of whole meals; without the floor, a protein-rich day made every option too small |
+| D74 | The value ranking lists foods to buy: everyday system foods and your own, no cooked dishes. Protein per ₹ covers protein foods and dairy; energy per ₹ covers staples, protein foods, dairy and fruit | Oils and sugar are the cheapest calories but are not what "affordable food" means in the brief; cereals have protein too but are the staple, not the protein source |
+| D75 | Replacing a food or a meal works on the saved plan, so it waits until edits on the page are saved or discarded | The server sizes portions from the stored plan; mixing unsaved local edits with a server-side swap would lose one or the other |
+| D76 | A plan's `updated_at` is set whenever its meals change, and the plan editor restarts when the plan's foods, name or status change | Changing only child rows left `updated_at` unchanged, so the editor kept showing the food that had been replaced |

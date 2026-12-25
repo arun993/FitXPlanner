@@ -9,10 +9,19 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentUserDep, DbSession
+from app.calculators.budget import Metric
 from app.core.enums import DietPreference, FoodKind
 from app.schemas.common import ErrorResponse
-from app.schemas.food import CategoryResponse, CustomFoodInput, FoodDetail, FoodPage, RecipeInput
-from app.services import custom_food_service, food_service, recipe_service
+from app.schemas.food import (
+    CategoryResponse,
+    CustomFoodInput,
+    FoodDetail,
+    FoodPage,
+    FoodValuePage,
+    RecipeInput,
+)
+from app.services import custom_food_service, food_service, recipe_service, value_service
+from app.services.price_service import PriceBook
 
 router = APIRouter(prefix="/foods", tags=["foods"])
 
@@ -60,12 +69,28 @@ def list_categories(_: CurrentUserDep, db: DbSession) -> list[CategoryResponse]:
 
 
 @router.get(
+    "/value",
+    summary="Foods you can eat with the most protein, or energy, for your money",
+    description="Ranked with your prices where you set them. Lists foods to buy: cooked "
+    "dishes are left out, and so are oils, sugar and spices from the energy ranking.",
+)
+def best_value(
+    user: CurrentUserDep,
+    db: DbSession,
+    metric: Metric = Metric.PROTEIN,
+    limit: Annotated[int, Query(ge=1, le=30)] = 10,
+) -> FoodValuePage:
+    return value_service.best_value(db, user, metric, limit)
+
+
+@router.get(
     "/{food_id}",
     summary="A food with its full composition, source and estimated cost",
     responses=_NOT_FOUND,
 )
 def read_food(food_id: int, user: CurrentUserDep, db: DbSession) -> FoodDetail:
-    return food_service.to_detail(food_service.get_visible_food(db, user, food_id), user)
+    food = food_service.get_visible_food(db, user, food_id)
+    return food_service.to_detail(food, user, PriceBook.for_user(db, user))
 
 
 @router.post(
@@ -75,7 +100,8 @@ def read_food(food_id: int, user: CurrentUserDep, db: DbSession) -> FoodDetail:
     responses=_CHANGE_ERRORS,
 )
 def create_custom_food(body: CustomFoodInput, user: CurrentUserDep, db: DbSession) -> FoodDetail:
-    return food_service.to_detail(custom_food_service.create_custom_food(db, user, body), user)
+    food = custom_food_service.create_custom_food(db, user, body)
+    return food_service.to_detail(food, user, PriceBook.for_user(db, user))
 
 
 @router.put("/custom/{food_id}", summary="Replace one of your foods", responses=_CHANGE_ERRORS)
@@ -83,7 +109,7 @@ def update_custom_food(
     food_id: int, body: CustomFoodInput, user: CurrentUserDep, db: DbSession
 ) -> FoodDetail:
     food = custom_food_service.update_custom_food(db, user, food_id, body)
-    return food_service.to_detail(food, user)
+    return food_service.to_detail(food, user, PriceBook.for_user(db, user))
 
 
 @router.delete(
@@ -104,14 +130,16 @@ def delete_custom_food(food_id: int, user: CurrentUserDep, db: DbSession) -> Res
     responses=_CHANGE_ERRORS,
 )
 def create_recipe(body: RecipeInput, user: CurrentUserDep, db: DbSession) -> FoodDetail:
-    return food_service.to_detail(recipe_service.create_recipe(db, user, body), user)
+    food = recipe_service.create_recipe(db, user, body)
+    return food_service.to_detail(food, user, PriceBook.for_user(db, user))
 
 
 @router.put("/recipes/{food_id}", summary="Replace one of your recipes", responses=_CHANGE_ERRORS)
 def update_recipe(
     food_id: int, body: RecipeInput, user: CurrentUserDep, db: DbSession
 ) -> FoodDetail:
-    return food_service.to_detail(recipe_service.update_recipe(db, user, food_id, body), user)
+    food = recipe_service.update_recipe(db, user, food_id, body)
+    return food_service.to_detail(food, user, PriceBook.for_user(db, user))
 
 
 @router.delete(

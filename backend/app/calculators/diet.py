@@ -83,6 +83,8 @@ class DayTargets:
     def __post_init__(self) -> None:
         if min(self.kcal, self.protein_g, self.carbs_g, self.fat_g, self.budget_inr) <= 0:
             raise ValueError("targets and budget must be positive")
+        if self.fibre_g < 0:
+            raise ValueError("the fibre target cannot be negative (0 means none)")
         if not self.meal_kcal or min(self.meal_kcal) <= 0:
             raise ValueError("every meal needs a positive calorie target")
 
@@ -167,6 +169,8 @@ def objective(items: Sequence[PortionItem], grams: Sequence[float], targets: Day
     value = 0.0
     for below, above, field in _terms():
         target = _target_of(targets, field)
+        if target <= 0:
+            continue  # no target (fibre may be 0): nothing to meet
         deviation = (getattr(totals, field) - target) / target
         value += (below if deviation < 0 else above) * deviation**2
     for actual, target in zip(totals.meal_kcal, targets.meal_kcal, strict=True):
@@ -183,6 +187,8 @@ def _gradient(
     gradient = [0.0] * len(items)
     for below, above, field in _terms():
         target = _target_of(targets, field)
+        if target <= 0:
+            continue
         deviation = (getattr(totals, field) - target) / target
         weight = below if deviation < 0 else above
         if weight:
@@ -203,6 +209,8 @@ def _lipschitz(items: Sequence[PortionItem], targets: DayTargets) -> float:
     bound = 0.0
     for below, above, field in _terms():
         target = _target_of(targets, field)
+        if target <= 0:
+            continue
         bound += 2 * max(below, above) * sum((getattr(i, field) / target) ** 2 for i in items)
     for meal, target in enumerate(targets.meal_kcal):
         bound += 2 * W_MEAL_KCAL * sum((i.kcal / target) ** 2 for i in items if i.meal == meal)

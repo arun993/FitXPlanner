@@ -230,6 +230,8 @@ export interface CostEstimate {
   price_inr: number | null
   price_quantity_g: number | null
   price_unit_label: string | null
+  /** Your own price is used instead of FitPlanner's estimate. */
+  is_your_price: boolean
 }
 
 export interface FoodSummary {
@@ -445,4 +447,80 @@ export interface DietPlanUpdate {
   status: PlanStatus
   is_active: boolean
   meals: { meal_type: MealType; items: { food_id: number; quantity_g: number }[] }[]
+}
+
+// --- Budget: replacing meals and foods, value for money, your prices --------------------
+
+/** How an option differs from what the plan has now (positive means more). */
+export interface PlanChange {
+  kcal: number
+  protein_g: number
+  cost_inr: number | null
+}
+
+export interface OptionItem {
+  food: FoodSummary
+  quantity_g: number
+  nutrients: PlanNutrients
+  cost_inr: number | null
+}
+
+export interface MealOption {
+  template_key: string | null
+  name: string
+  items: OptionItem[]
+  totals: PlanNutrients
+  cost_inr: number
+  change: PlanChange
+}
+
+/** GET /diet/{id}/meals/{meal_type}/options */
+export interface MealOptions {
+  meal_type: MealType
+  target_kcal: number
+  current: MealOption
+  options: MealOption[]
+}
+
+export interface FoodAlternative extends OptionItem {
+  change: PlanChange
+}
+
+/** GET /diet/{id}/items/{item_id}/alternatives */
+export interface FoodAlternatives {
+  item_id: number
+  /** What the substitutes keep: the protein, the energy or the weight. */
+  match_by: 'protein' | 'kcal' | 'weight'
+  current: FoodAlternative
+  alternatives: FoodAlternative[]
+}
+
+export type ValueMetric = 'protein' | 'kcal'
+
+/** GET /foods/value */
+export interface FoodValuePage {
+  metric: ValueMetric
+  items: {
+    food: FoodSummary
+    cost_per_100g_inr: number
+    per_rupee: number
+    is_your_price: boolean
+  }[]
+  note: string
+}
+
+/** A price you set for a system food (GET /prices, PUT /prices/{food_id}). */
+export interface UserPrice {
+  food: FoodSummary
+  price_inr: number
+  price_quantity_g: number
+  per_100g_inr: number
+  /** FitPlanner's estimate, for comparison. */
+  default: {
+    price_inr: number
+    price_quantity_g: number
+    price_unit_label: string | null
+    per_100g_inr: number
+  } | null
+  updated_at: string
 }

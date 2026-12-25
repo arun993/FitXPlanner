@@ -201,3 +201,11 @@ def test_choice_is_reproducible_and_varies_with_the_seed() -> None:
 def test_choice_needs_options_for_every_meal() -> None:
     with pytest.raises(ValueError):
         choose_templates([[option("a")]], targets(meals=(400, 400)), seed=1)
+
+
+def test_a_zero_fibre_target_is_simply_not_a_goal() -> None:
+    items = [portion(RICE), portion(DAL)]
+    grams = optimise_portions(items, targets(kcal=600, fibre=0))
+    assert day_totals(items, grams, 1).kcal == pytest.approx(600, rel=0.05)
+    with pytest.raises(ValueError):
+        targets(fibre=-1)

@@ -7,7 +7,9 @@ import type {
   FoodPage,
   FoodQuantity,
   FoodSearchParams,
+  FoodValuePage,
   RecipeInput,
+  ValueMetric,
 } from '@/types/api'
 
 export function searchFoods(params: FoodSearchParams, signal?: AbortSignal): Promise<FoodPage> {
@@ -45,4 +47,13 @@ export function calculateFoods(
   signal?: AbortSignal,
 ): Promise<FoodCalculation> {
   return api.post<FoodCalculation>('/calculator/food', { items }, { signal })
+}
+
+/** Foods the user can eat with the most protein (or energy) per ₹, using their prices. */
+export function getBestValue(
+  metric: ValueMetric,
+  limit = 8,
+  signal?: AbortSignal,
+): Promise<FoodValuePage> {
+  return api.get<FoodValuePage>('/foods/value', { query: { metric, limit }, signal })
 }

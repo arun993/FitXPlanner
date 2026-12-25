@@ -157,3 +157,66 @@ class DietPlanUpdate(BaseModel):
         if is_active and info.data.get("status") == PlanStatus.DRAFT:
             raise ValueError("Save the plan before making it your current plan")
         return is_active
+
+
+# --- Replacing a meal or a food --------------------------------------------------------
+
+
+class PlanChange(BaseModel):
+    """How an option differs from what the plan has now (positive means more)."""
+
+    kcal: float
+    protein_g: float
+    cost_inr: float | None = Field(description="None when a price is missing")
+
+
+class OptionItem(BaseModel):
+    food: FoodSummary
+    quantity_g: float
+    nutrients: PlanNutrients
+    cost_inr: float | None
+
+
+class MealOption(BaseModel):
+    template_key: str | None
+    name: str
+    items: list[OptionItem]
+    totals: PlanNutrients
+    cost_inr: float
+    change: PlanChange
+
+
+class MealOptionsResponse(BaseModel):
+    meal_type: MealType
+    target_kcal: float
+    current: MealOption
+    options: list[MealOption] = Field(description="Best fit for the rest of the day first")
+
+
+class ReplaceMealRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meal_type: MealType
+    template_key: str = Field(min_length=1, max_length=60)
+
+
+class FoodAlternative(OptionItem):
+    change: PlanChange
+
+
+class FoodAlternativesResponse(BaseModel):
+    item_id: int
+    match_by: Literal["protein", "kcal", "weight"] = Field(
+        description="What the substitutes keep: the protein, the energy or the weight"
+    )
+    current: FoodAlternative
+    alternatives: list[FoodAlternative] = Field(description="Cheapest first")
+
+
+class ReplaceFoodRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    food_id: int = Field(ge=1)
+    quantity_g: float | None = Field(
+        default=None, ge=1, le=2000, description="Leave out to use the matched portion"
+    )

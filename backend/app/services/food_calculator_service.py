@@ -16,6 +16,7 @@ from app.schemas.food import (
     NutrientAmounts,
 )
 from app.services import food_service
+from app.services.price_service import PriceBook
 
 # Optional nutrients: response field -> food_items column.
 _OPTIONAL = {
@@ -60,6 +61,7 @@ def calculate(db: Session, user: User, body: FoodCalculationRequest) -> FoodCalc
     if missing:
         raise DomainValidationError("Some of the chosen foods were not found.", details=missing)
 
+    prices = PriceBook.for_user(db, user)
     items: list[CalculatedFood] = []
     for item in body.items:
         food = foods[item.food_id]
@@ -67,12 +69,12 @@ def calculate(db: Session, user: User, body: FoodCalculationRequest) -> FoodCalc
             quantity_g = item.quantity_g
         else:
             quantity_g = (item.servings or 0) * food.serving_size_g
-        per_100g_cost = food_service.cost_per_100g(food)
+        per_100g_cost = prices.per_100g(food)
         cost = None
         if per_100g_cost is not None:
             cost = ItemCost(
                 inr=round(per_100g_cost * quantity_g / 100, 2),
-                basis=food_service.cost_basis(food),
+                basis=prices.basis(food),
             )
         items.append(
             CalculatedFood(

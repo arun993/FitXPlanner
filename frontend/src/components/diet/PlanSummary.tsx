@@ -1,3 +1,5 @@
+import { Link } from 'react-router'
+
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { ProgressBar, type ProgressTone } from '@/components/ui/ProgressBar'
 import { formatNumber, formatRupees } from '@/lib/format'
@@ -48,7 +50,14 @@ export function PlanSummary({ totals, cost, targets, editing }: PlanSummaryProps
             valueLabel={`${formatRupees(cost)} of ${formatRupees(targets.daily_budget_inr)} a day`}
           />
           <p className="mt-2 text-xs text-muted">
-            From editable typical prices, not market prices. Prices vary by city and season.
+            From editable typical prices, not market prices. Prices vary by city and season;{' '}
+            <Link
+              to="/calculator/prices"
+              className="font-medium text-brand-700 hover:underline dark:text-brand-300"
+            >
+              set the prices you pay
+            </Link>
+            .
           </p>
         </div>
       </CardContent>

@@ -2,6 +2,7 @@
 calculator. Ranges match the database CHECK constraints on food_items (app/models/food.py).
 """
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
@@ -61,6 +62,7 @@ class CostEstimate(BaseModel):
     price_inr: float | None = None
     price_quantity_g: float | None = None
     price_unit_label: str | None = None
+    is_your_price: bool = Field(default=False, description="True when your own price is used")
 
 
 class FoodSummary(BaseModel):
@@ -348,3 +350,55 @@ class FoodCalculationResponse(BaseModel):
     )
     total_cost_inr: float | None = Field(description="Sum of the priced foods; an estimate")
     unpriced_food_ids: list[int]
+
+
+# --- Value for money -------------------------------------------------------------------
+
+
+class FoodValueItem(BaseModel):
+    food: FoodSummary
+    cost_per_100g_inr: float
+    per_rupee: float = Field(description="Grams of protein, or kcal, per ₹1")
+    is_your_price: bool
+
+
+class FoodValuePage(BaseModel):
+    metric: Literal["protein", "kcal"]
+    items: list[FoodValueItem]
+    note: str
+
+
+# --- Your prices -----------------------------------------------------------------------
+
+
+class PriceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price_inr: float = Field(ge=0, le=100_000)
+    price_quantity_g: float = Field(ge=1, le=100_000, description="Grams (or ml) it buys")
+
+    @field_validator("price_inr")
+    @classmethod
+    def _paise(cls, value: float) -> float:
+        return round(value, 2)
+
+    @field_validator("price_quantity_g")
+    @classmethod
+    def _one_decimal(cls, value: float) -> float:
+        return round(value, 1)
+
+
+class DefaultPrice(BaseModel):
+    price_inr: float
+    price_quantity_g: float
+    price_unit_label: str | None
+    per_100g_inr: float
+
+
+class UserPriceResponse(BaseModel):
+    food: FoodSummary
+    price_inr: float
+    price_quantity_g: float
+    per_100g_inr: float
+    default: DefaultPrice | None = Field(description="FitPlanner's estimate, for comparison")
+    updated_at: datetime

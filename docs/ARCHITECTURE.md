@@ -195,10 +195,12 @@ Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved
 
 ### 6.4 Budget optimisation and replacement (Phase 7)
 
-- Foods are ranked by **protein per ₹** and **kcal per ₹** using the user's price overrides. For example, soya chunks give about 2.6 g of protein per ₹ against about 0.45 g for paneer.
-- When a plan is over budget, the item with the worst value for money is swapped for a cheaper food with the same role, and portions are optimised again until the plan fits or no swap helps. Any remaining gap is reported honestly.
-- To **replace an item**, candidates with the same role are found and scaled to match the original's protein (protein foods) or calories (other foods). Each candidate shows its calorie, protein and cost difference, and the user picks one from a side-by-side comparison.
-- To **replace a meal**, a different template is chosen for that slot and only that slot is optimised again.
+- **Prices.** Every cost goes through a per-request price book (`app/services/price_service.py`): the user's own price for a system food (`user_food_prices`), else FitPlanner's estimate; a dish costs the sum of its ingredients. So a price set once changes the calculator, recipes, plans and rankings.
+- **Value for money.** `GET /foods/value` ranks foods the user can eat by protein per ₹ (protein foods and dairy) or energy per ₹ (staples, protein foods, dairy, fruit), with their prices. Soya chunks give about 2.9 g of protein per ₹ against about 0.43 g for paneer at the default estimates.
+- **Like-for-like swaps** (`app/calculators/budget.py`). A substitute keeps what the food is in the meal for: protein (protein foods, dairy), energy (staples, fats) or weight (vegetables, fruit), rounded to its step. Swaps over 3 times the weight, over 600 g, or changing energy by more than half when matching protein are left out. Template items name a swap group (curry proteins, dals, roti flours, cooked rice, milks, oils, breads, nuts, vegetables, fruit), so a dish stays recognisable.
+- **Fitting the budget.** When a new plan costs more than the budget, the biggest available saving within a swap group (at least ₹1 or 1 % of the budget, keeping 90 % of the protein) is applied and the whole day is sized again, up to 6 times, while the cost keeps falling. Meal names follow the swap. A remaining gap is reported with the amount.
+- **Replacing a food.** `GET /diet/{id}/items/{item}/alternatives` lists substitutes (the swap group, else everyday foods of the same role), cheapest first, each with its matched grams and change in calories, protein and cost; `POST …/replace` applies one.
+- **Replacing a meal.** `GET /diet/{id}/meals/{meal}/options` sizes the slot's other templates for the meal's calories and what the rest of the day leaves of the other targets and budget (at least the meal's own share), and returns the four that fit best; `POST /diet/{id}/replace-meal` applies the chosen one. Options are deterministic for a plan and meal, so the applied option is the one shown.
 
 ### 6.5 AI assistant grounding (Phase 10)
 

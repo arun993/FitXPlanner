@@ -19,11 +19,13 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.calculators.budget import MATCH_BY_ROLE, FoodValue, best_saving, swap_limits
 from app.calculators.diet import (
     DayTargets,
     PortionItem,
     TemplateOption,
     choose_templates,
+    day_totals,
     meal_slots,
     optimise_portions,
 )
@@ -32,13 +34,15 @@ from app.core.enums import (
     DIET_RANK,
     Allergen,
     DietPreference,
+    FoodKind,
     FoodPreferenceKind,
+    MealRole,
     MealType,
     PlanStatus,
 )
 from app.core.exceptions import ConflictError, DomainValidationError, NotFoundError
 from app.data.foods.build import PRICE_BASIS
-from app.data.meals.templates import TEMPLATES, MealTemplate, TemplateItem
+from app.data.meals.templates import SWAP_GROUPS, TEMPLATES, MealTemplate, TemplateItem
 from app.models import DietMeal, DietMealItem, DietPlan, FoodItem, Recipe, RecipeIngredient, User
 from app.schemas.diet import (
     DietPlanResponse,
@@ -53,10 +57,12 @@ from app.schemas.diet import (
     PlanWarning,
 )
 from app.services import body_analysis_service, food_service
+from app.services.diet_names import renamed_meal, short_food_name
+from app.services.price_service import PriceBook
 
 MAX_SAVED_PLANS = 50
 PLAN_NOT_FOUND = "Diet plan not found."
-COST_BASIS = f"{PRICE_BASIS}; your own prices for your own foods"
+COST_BASIS = f"{PRICE_BASIS}, or your own prices where you set them"
 
 MEAL_LABELS = {
     MealType.BREAKFAST: "breakfast",
@@ -159,8 +165,10 @@ class ResolvedTemplate:
         return self.template.name_for({food.slug or "" for food, _ in self.items})
 
 
-def _template_foods(db: Session) -> dict[str, FoodItem]:
+def template_foods(db: Session) -> dict[str, FoodItem]:
+    """The system foods templates and swap groups name, by slug."""
     slugs = {slug for template in TEMPLATES for line in template.items for slug in line.foods}
+    slugs |= {slug for group in SWAP_GROUPS.values() for slug in group}
     foods = db.scalars(
         select(FoodItem)
         .where(FoodItem.slug.in_(slugs), FoodItem.owner_id.is_(None))
@@ -175,7 +183,7 @@ def _template_foods(db: Session) -> dict[str, FoodItem]:
     return {food.slug: food for food in foods if food.slug}
 
 
-def _resolve(
+def resolve_templates(
     eater: Eater, foods: dict[str, FoodItem], rng: random.Random
 ) -> list[ResolvedTemplate]:
     """Templates filled with foods the user can eat; liked foods are preferred."""
@@ -201,8 +209,8 @@ def _resolve(
     return resolved
 
 
-def _per_gram(food: FoodItem) -> tuple[float, float, float, float, float, float]:
-    cost = food_service.cost_per_100g(food)
+def _per_gram(food: FoodItem, prices: PriceBook) -> tuple[float, float, float, float, float, float]:
+    cost = prices.per_100g(food)
     return (
         food.kcal_per_100g / 100,
         food.protein_per_100g / 100,
@@ -213,9 +221,11 @@ def _per_gram(food: FoodItem) -> tuple[float, float, float, float, float, float]
     )
 
 
-def _option(resolved: ResolvedTemplate, eater: Eater) -> TemplateOption:
+def _option(resolved: ResolvedTemplate, eater: Eater, prices: PriceBook) -> TemplateOption:
     def total(index: int, grams: str) -> float:
-        return sum(_per_gram(food)[index] * getattr(line, grams) for food, line in resolved.items)
+        return sum(
+            _per_gram(food, prices)[index] * getattr(line, grams) for food, line in resolved.items
+        )
 
     return TemplateOption(
         key=resolved.template.key,
@@ -227,6 +237,144 @@ def _option(resolved: ResolvedTemplate, eater: Eater) -> TemplateOption:
         liked=any(food.id in eater.liked for food, _ in resolved.items),
         main_foods=frozenset(food.slug or "" for food, line in resolved.items if line.main),
     )
+
+
+# --- Swaps ---------------------------------------------------------------------------------
+
+MAX_BUDGET_SWAPS = 6
+MIN_SWAP_SAVING_INR = 1.0
+MIN_SWAP_SAVING_SHARE = 0.01
+# Swaps worth naming in the meal when the meal's name does not mention the food.
+MAIN_GROUPS = {"curry-protein", "dal"}
+
+
+def portion_step(food: FoodItem) -> float:
+    """A practical step for a food's portion: one egg or one roti's flour, 5 g of oil,
+    25 g of cooked dishes, vegetables, fruit and dairy, else 10 g."""
+    countable = food.meal_role in (MealRole.PROTEIN, MealRole.STAPLE)
+    if food.serving_unit != "g" and countable and 10 <= food.serving_size_g <= 60:
+        return food.serving_size_g
+    if food.meal_role is MealRole.FAT:
+        return 5.0
+    if food.kind is FoodKind.RECIPE or food.meal_role in (
+        MealRole.VEGETABLE,
+        MealRole.FRUIT,
+        MealRole.DAIRY,
+    ):
+        return 25.0
+    return 10.0
+
+
+def food_value(food: FoodItem, prices: PriceBook) -> FoodValue:
+    cost = prices.per_100g(food)
+    return FoodValue(
+        key=food.id,
+        kcal=food.kcal_per_100g / 100,
+        protein_g=food.protein_per_100g / 100,
+        cost_inr=None if cost is None else cost / 100,
+        step_g=portion_step(food),
+    )
+
+
+def group_candidates(group: str | None, foods: dict[str, FoodItem], eater: Eater) -> list[FoodItem]:
+    """Foods in a template item's swap group (app/data/meals/templates.py) the user can eat."""
+    if group is None:
+        return []
+    return [
+        foods[slug] for slug in SWAP_GROUPS[group] if slug in foods and eater.can_eat(foods[slug])
+    ]
+
+
+@dataclass
+class DraftDay:
+    """Foods and grams of a plan being generated, meal by meal, with each item's swap
+    group."""
+
+    portions: list[PortionItem]
+    foods: list[FoodItem]
+    groups: list[str | None]
+    grams: list[float]
+    meal_names: list[str]
+
+
+def portion_item(
+    meal: int, food: FoodItem, prices: PriceBook, limits: tuple[float, float, float, float]
+) -> PortionItem:
+    usual, low, high, step = limits
+    kcal_g, protein_g, carbs_g, fat_g, fibre_g, cost_g = _per_gram(food, prices)
+    return PortionItem(
+        meal, kcal_g, protein_g, carbs_g, fat_g, fibre_g, cost_g, usual, low, high, step
+    )
+
+
+def _fit_budget(
+    day: DraftDay,
+    targets: DayTargets,
+    foods: dict[str, FoodItem],
+    eater: Eater,
+    prices: PriceBook,
+) -> DraftDay:
+    """While the day costs more than the budget, swap the food whose cheaper substitute in
+    its swap group saves the most (matched on protein, energy or weight: soya chunks for
+    paneer), then size the portions again. Stops when the plan fits, no swap saves money,
+    or a swap does not lower the day's cost."""
+    meals = len(targets.meal_kcal)
+    cost = day_totals(day.portions, day.grams, meals).cost_inr
+    # Each swap re-sizes the whole day, so only swaps that save something real are made.
+    min_saving = max(MIN_SWAP_SAVING_INR, MIN_SWAP_SAVING_SHARE * targets.budget_inr)
+    for _ in range(MAX_BUDGET_SWAPS):
+        if cost <= targets.budget_inr * (1 + BUDGET_TOLERANCE):
+            break
+        best: tuple[int, FoodItem, float, float] | None = None
+        for i, (portion, food) in enumerate(zip(day.portions, day.foods, strict=True)):
+            if day.grams[i] <= 0:
+                continue
+            in_meal = {
+                f.id for p, f in zip(day.portions, day.foods, strict=True) if p.meal == portion.meal
+            }
+            group = group_candidates(day.groups[i], foods, eater)
+            candidates = [f for f in group if f.id not in in_meal]
+            by_id = {f.id: f for f in candidates}
+            option = best_saving(
+                food_value(food, prices),
+                day.grams[i],
+                [food_value(f, prices) for f in candidates],
+                MATCH_BY_ROLE[food.meal_role],
+            )
+            if (
+                option is not None
+                and option.cost_change is not None
+                and option.cost_change <= -min_saving
+                and (best is None or option.cost_change < best[2])
+            ):
+                best = (i, by_id[option.food.key], option.cost_change, option.grams)
+        if best is None:
+            break
+        index, substitute, _, grams = best
+        step = portion_step(substitute)
+        low, usual, high = swap_limits(grams, step)
+        portions = list(day.portions)
+        portions[index] = portion_item(
+            day.portions[index].meal, substitute, prices, (usual, low, high, step)
+        )
+        new_grams = optimise_portions(portions, targets)
+        new_cost = day_totals(portions, new_grams, meals).cost_inr
+        if new_cost >= cost - 0.01:
+            break  # re-sizing the portions undid the saving
+        meal = day.portions[index].meal
+        old_food = day.foods[index]
+        names = list(day.meal_names)
+        names[meal] = renamed_meal(
+            names[meal],
+            short_food_name(old_food.name, old_food.serving_unit),
+            short_food_name(substitute.name, substitute.serving_unit),
+            mention=day.groups[index] in MAIN_GROUPS,
+        )
+        swapped = list(day.foods)
+        swapped[index] = substitute
+        day = DraftDay(portions, swapped, day.groups, new_grams, names)
+        cost = new_cost
+    return day
 
 
 # --- Generation ----------------------------------------------------------------------------
@@ -251,12 +399,14 @@ def generate_plan(db: Session, user: User, body: GeneratePlanRequest) -> DietPla
         meal_kcal=tuple(kcal * share for _, share in slots),
     )
     seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
-    resolved = _resolve(eater, _template_foods(db), random.Random(seed))
+    prices = PriceBook.for_user(db, user)
+    catalog = template_foods(db)
+    resolved = resolve_templates(eater, catalog, random.Random(seed))
 
     options_by_meal: list[list[TemplateOption]] = []
     by_key = {entry.template.key: entry for entry in resolved}
     for meal_type, _ in slots:
-        options = [_option(e, eater) for e in resolved if meal_type in e.template.meals]
+        options = [_option(e, eater, prices) for e in resolved if meal_type in e.template.meals]
         if not options:
             raise DomainValidationError(
                 f"FitPlanner could not build a {MEAL_LABELS[meal_type]} from foods that fit "
@@ -267,17 +417,21 @@ def generate_plan(db: Session, user: User, body: GeneratePlanRequest) -> DietPla
 
     portions: list[PortionItem] = []
     foods_in_order: list[FoodItem] = []
+    groups: list[str | None] = []
     for meal, option in enumerate(chosen):
         for food, line in by_key[option.key].items:
-            kcal_g, protein_g, carbs_g, fat_g, fibre_g, cost_g = _per_gram(food)
-            portions.append(
-                PortionItem(
-                    meal, kcal_g, protein_g, carbs_g, fat_g, fibre_g, cost_g,
-                    line.usual_g, line.min_g, line.max_g, line.step_g,
-                )
-            )  # fmt: skip
+            limits = (line.usual_g, line.min_g, line.max_g, line.step_g)
+            portions.append(portion_item(meal, food, prices, limits))
             foods_in_order.append(food)
-    grams = optimise_portions(portions, targets)
+            groups.append(line.swap)
+    day = DraftDay(
+        portions,
+        foods_in_order,
+        groups,
+        optimise_portions(portions, targets),
+        [by_key[option.key].name for option in chosen],
+    )
+    day = _fit_budget(day, targets, catalog, eater, prices)
 
     # Generating replaces the previous unsaved plan; saved plans stay in the history.
     for draft in db.scalars(
@@ -300,20 +454,19 @@ def generate_plan(db: Session, user: User, body: GeneratePlanRequest) -> DietPla
         fitness_goal=profile.fitness_goal,
         generation_seed=seed,
     )
-    index = 0
     for meal, ((meal_type, _), option) in enumerate(zip(slots, chosen, strict=True)):
-        entry = by_key[option.key]
-        items = []
-        for position, (food, _) in enumerate(entry.items):
-            weight = grams[index]
-            index += 1
-            if weight > 0:  # a side the plan did not need
-                items.append(DietMealItem(food_item=food, quantity_g=weight, position=position))
+        items = [
+            DietMealItem(food_item=food, quantity_g=grams, position=position)
+            for position, (portion, food, grams) in enumerate(
+                zip(day.portions, day.foods, day.grams, strict=True)
+            )
+            if portion.meal == meal and grams > 0  # a side the plan did not need is left out
+        ]
         plan.meals.append(
             DietMeal(
                 meal_type=meal_type,
-                name=entry.name,
-                template_key=entry.template.key,
+                name=day.meal_names[meal],
+                template_key=option.key,
                 target_kcal=round(targets.meal_kcal[meal], 1),
                 position=meal,
                 items=items,
@@ -327,7 +480,7 @@ def generate_plan(db: Session, user: User, body: GeneratePlanRequest) -> DietPla
 # --- Reading -------------------------------------------------------------------------------
 
 
-def _nutrients(food: FoodItem, grams: float) -> PlanNutrients:
+def nutrients_for_grams(food: FoodItem, grams: float) -> PlanNutrients:
     def amount(per_100g: float) -> float:
         return round(amount_for(per_100g, grams) or 0, 2)
 
@@ -340,7 +493,7 @@ def _nutrients(food: FoodItem, grams: float) -> PlanNutrients:
     )
 
 
-def _add(parts: list[PlanNutrients]) -> PlanNutrients:
+def add_nutrients(parts: list[PlanNutrients]) -> PlanNutrients:
     return PlanNutrients(
         kcal=round(sum(p.kcal for p in parts), 1),
         protein_g=round(sum(p.protein_g for p in parts), 2),
@@ -449,7 +602,7 @@ def _plan_warnings(
     return warnings
 
 
-def to_response(plan: DietPlan, user: User) -> DietPlanResponse:
+def to_response(plan: DietPlan, user: User, prices: PriceBook) -> DietPlanResponse:
     eater = Eater.of(user) if user.profile is not None else None
     meals: list[MealResponse] = []
     unpriced: list[int] = []
@@ -459,7 +612,7 @@ def to_response(plan: DietPlan, user: User) -> DietPlanResponse:
         meal_cost = 0.0
         for row in meal.items:
             food = row.food_item
-            per_100g = food_service.cost_per_100g(food)
+            per_100g = prices.per_100g(food)
             cost = None if per_100g is None else round(per_100g * row.quantity_g / 100, 2)
             if cost is None:
                 unpriced.append(food.id)
@@ -470,7 +623,7 @@ def to_response(plan: DietPlan, user: User) -> DietPlanResponse:
                     id=row.id,
                     food=food_service.to_summary(food, user),
                     quantity_g=row.quantity_g,
-                    nutrients=_nutrients(food, row.quantity_g),
+                    nutrients=nutrients_for_grams(food, row.quantity_g),
                     cost_inr=cost,
                     cost_per_100g_inr=None if per_100g is None else round(per_100g, 4),
                     warnings=_item_warnings(food, eater),
@@ -485,11 +638,11 @@ def to_response(plan: DietPlan, user: User) -> DietPlanResponse:
                 template_key=meal.template_key,
                 target_kcal=meal.target_kcal,
                 items=items,
-                totals=_add([item.nutrients for item in items]),
+                totals=add_nutrients([item.nutrients for item in items]),
                 cost_inr=round(meal_cost, 2),
             )
         )
-    totals = _add([meal.totals for meal in meals])
+    totals = add_nutrients([meal.totals for meal in meals])
     outdated = _targets_outdated(plan, user)
     return DietPlanResponse(
         id=plan.id,
@@ -513,8 +666,8 @@ def to_response(plan: DietPlan, user: User) -> DietPlanResponse:
     )
 
 
-def to_summary(plan: DietPlan, user: User) -> DietPlanSummary:
-    full = to_response(plan, user)
+def to_summary(plan: DietPlan, user: User, prices: PriceBook) -> DietPlanSummary:
+    full = to_response(plan, user, prices)
     return DietPlanSummary(
         id=plan.id,
         name=plan.name,
@@ -559,6 +712,12 @@ def history(db: Session, user: User, limit: int, offset: int) -> tuple[list[Diet
 
 
 # --- Changing ------------------------------------------------------------------------------
+
+
+def touch(plan: DietPlan) -> None:
+    """Mark the plan changed. Editing only its meals' foods updates child rows, which would
+    leave `updated_at` (the plan's version for clients) as it was."""
+    plan.updated_at = func.now()  # type: ignore[assignment]
 
 
 def update_plan(db: Session, user: User, plan_id: int, body: DietPlanUpdate) -> DietPlan:
@@ -609,6 +768,7 @@ def update_plan(db: Session, user: User, plan_id: int, body: DietPlanUpdate) -> 
             other.is_active = False
         db.flush()
     plan.is_active = body.is_active
+    touch(plan)
     db.commit()
     db.expire_all()
     return own_plan(db, user, plan.id)

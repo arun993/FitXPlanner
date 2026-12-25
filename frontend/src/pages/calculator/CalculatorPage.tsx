@@ -8,6 +8,7 @@ import { EnergySplit, NutrientList } from '@/components/foods/NutritionFacts'
 import { Alert } from '@/components/ui/Alert'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { buttonVariants } from '@/components/ui/button-variants'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { controlClasses } from '@/components/ui/field-utils'
@@ -310,7 +311,16 @@ export default function CalculatorPage() {
 
   return (
     <>
-      <PageHeader title={SECTION.label} description={SECTION.summary} />
+      <PageHeader
+        title={SECTION.label}
+        description={SECTION.summary}
+        actions={
+          <Link to="/calculator/prices" className={buttonVariants({ variant: 'outline' })}>
+            <IndianRupee className="size-4" aria-hidden />
+            Your prices
+          </Link>
+        }
+      />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr]">
         <div className="min-w-0 lg:col-start-1">
           <Card>

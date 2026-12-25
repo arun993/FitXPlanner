@@ -9,10 +9,8 @@ from __future__ import annotations
 from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.calculators.nutrition import cost_for
 from app.core.enums import DIET_RANK, DietPreference, FoodKind
 from app.core.exceptions import ConflictError, DomainValidationError, NotFoundError
-from app.data.foods.build import PRICE_BASIS
 from app.models import FoodCategory, FoodItem, RecipeIngredient, User
 from app.schemas.food import (
     CategoryRef,
@@ -23,12 +21,11 @@ from app.schemas.food import (
     RecipeIngredientResponse,
     RecipeResponse,
 )
+from app.services.price_service import PriceBook
 
 # Custom foods and recipes one account can keep (active ones), so a script cannot fill the
 # database through a free guest account.
 MAX_OWN_FOODS = 200
-OWN_PRICE_BASIS = "Your estimate"
-INGREDIENT_PRICE_BASIS = "Sum of the ingredients' estimated prices"
 MAX_SEARCH_TERMS = 6
 FOOD_NOT_FOUND = "Food not found."
 
@@ -147,43 +144,21 @@ def visible_foods_by_id(db: Session, user: User, food_ids: set[int]) -> dict[int
 
 # --- Cost --------------------------------------------------------------------------------
 
-_MAX_RECIPE_DEPTH = 10
 
-
-def cost_per_100g(food: FoodItem, _depth: int = 0) -> float | None:
-    """Estimated cost of 100 g: from the food's own price, or for a dish the sum of its
-    ingredients' costs spread over the cooked weight. None when any price is missing."""
-    if food.price_inr is not None and food.price_quantity_g is not None:
-        return cost_for(100, food.price_inr, food.price_quantity_g)
-    recipe = food.recipe
-    if recipe is None or _depth >= _MAX_RECIPE_DEPTH:
-        return None
-    total = 0.0
-    for ingredient in recipe.ingredients:
-        per_100g = cost_per_100g(ingredient.food_item, _depth + 1)
-        if per_100g is None:
-            return None
-        total += per_100g * ingredient.quantity_g / 100
-    return total * 100 / recipe.total_yield_g
-
-
-def cost_basis(food: FoodItem) -> str:
-    if food.price_inr is None:
-        return INGREDIENT_PRICE_BASIS
-    return PRICE_BASIS if food.owner_id is None else OWN_PRICE_BASIS
-
-
-def cost_estimate(food: FoodItem) -> CostEstimate | None:
-    per_100g = cost_per_100g(food)
+def cost_estimate(food: FoodItem, prices: PriceBook) -> CostEstimate | None:
+    per_100g = prices.per_100g(food)
     if per_100g is None:
         return None
+    price = prices.price(food)
+    own = prices.override(food.id) is not None
     return CostEstimate(
-        basis=cost_basis(food),
+        basis=prices.basis(food),
         per_100g_inr=round(per_100g, 2),
         per_serving_inr=round(per_100g * food.serving_size_g / 100, 2),
-        price_inr=food.price_inr,
-        price_quantity_g=food.price_quantity_g,
-        price_unit_label=food.price_unit_label,
+        price_inr=price[0] if price else None,
+        price_quantity_g=price[1] if price else None,
+        price_unit_label=None if own else food.price_unit_label,
+        is_your_price=own,
     )
 
 
@@ -229,7 +204,7 @@ def to_summary(food: FoodItem, user: User) -> FoodSummary:
     return FoodSummary(**_summary_fields(food, user))
 
 
-def to_detail(food: FoodItem, user: User) -> FoodDetail:
+def to_detail(food: FoodItem, user: User, prices: PriceBook) -> FoodDetail:
     recipe = None
     if food.recipe is not None:
         recipe = RecipeResponse(
@@ -249,7 +224,7 @@ def to_detail(food: FoodItem, user: User) -> FoodDetail:
         aliases=[alias for alias in aliases if alias],
         source_ref=food.source_ref,
         notes=food.notes,
-        cost=cost_estimate(food),
+        cost=cost_estimate(food, prices),
         recipe=recipe,
     )
 

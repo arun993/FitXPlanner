@@ -115,7 +115,7 @@ Allergens come from the food's identity, never from a label: paneer and ghee con
 
 ## Prices
 
-`prices.csv` holds 100 price estimates (from ₹7 for one egg to ₹3,500 for 1 kg of whey protein), labelled in the app as "FitPlanner estimate of typical Indian retail prices (December 2026)". They are rough figures for budgeting, not market data, and are always shown as estimates. Prices vary by city, shop and season; per-user price overrides arrive in Phase 7. Dishes have no price of their own: their cost is the sum of their ingredients.
+`prices.csv` holds 100 price estimates (from ₹7 for one egg to ₹3,500 for 1 kg of whey protein), labelled in the app as "FitPlanner estimate of typical Indian retail prices (December 2026)". They are rough figures for budgeting, not market data, and are always shown as estimates. Prices vary by city, shop and season, so users can set the prices they pay (`/api/v1/prices`); those replace the estimates in every cost they see. Dishes have no price of their own: their cost is the sum of their ingredients.
 
 ## Licence notices
 

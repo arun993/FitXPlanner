@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, RefreshCw, Save, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { FoodSwapDialog } from '@/components/diet/FoodSwapDialog'
 import { MealCard } from '@/components/diet/MealCard'
+import { MealOptionsDialog } from '@/components/diet/MealOptionsDialog'
 import { PlanSummary } from '@/components/diet/PlanSummary'
 import { Alert } from '@/components/ui/Alert'
 import { Badge } from '@/components/ui/Badge'
@@ -24,11 +26,16 @@ import {
 } from '@/lib/diet'
 import { DIET_CLASS_LABELS } from '@/lib/foods'
 import { formatDate, formatNumber, formatRupees } from '@/lib/format'
-import { DIET_QUERY_KEY, planQueryKey, PROFILE_QUERY_KEY } from '@/lib/queryKeys'
+import {
+  CURRENT_PLAN_QUERY_KEY,
+  DIET_QUERY_KEY,
+  planQueryKey,
+  PROFILE_QUERY_KEY,
+} from '@/lib/queryKeys'
 import { deletePlan, updatePlan } from '@/services/diet'
 import { getFood } from '@/services/foods'
 import { getProfile } from '@/services/profile'
-import type { DietPlan, FoodSummary, PlanStatus } from '@/types/api'
+import type { DietPlan, FoodSummary, MealType, PlanStatus } from '@/types/api'
 
 function StatusBadge({ plan }: { plan: DietPlan }) {
   if (plan.status === 'draft') return <Badge tone="warning">Not saved yet</Badge>
@@ -65,6 +72,8 @@ export function PlanView({ plan, onGenerate, generating = false, onDeleted }: Pl
   const [renaming, setRenaming] = useState(false)
   const [newName, setNewName] = useState(plan.name)
   const [confirm, setConfirm] = useState<'generate' | 'delete' | null>(null)
+  const [swapping, setSwapping] = useState<{ id: number; name: string } | null>(null)
+  const [mealOptions, setMealOptions] = useState<MealType | null>(null)
 
   const dirty = mealsSignature(meals) !== original
   const invalid = hasErrors(meals)
@@ -94,6 +103,17 @@ export function PlanView({ plan, onGenerate, generating = false, onDeleted }: Pl
       onDeleted?.()
     },
   })
+
+  /** A meal or food was replaced on the server: show the new plan everywhere. */
+  function replaced(next: DietPlan) {
+    setSwapping(null)
+    setMealOptions(null)
+    queryClient.setQueryData(planQueryKey(next.id), next)
+    queryClient.setQueryData<DietPlan>(CURRENT_PLAN_QUERY_KEY, (old) =>
+      old?.id === next.id ? next : old,
+    )
+    void queryClient.invalidateQueries({ queryKey: DIET_QUERY_KEY, refetchType: 'inactive' })
+  }
 
   function updateMeal(index: number, meal: EditableMeal) {
     setMeals((current) => current.map((row, i) => (i === index ? meal : row)))
@@ -157,6 +177,12 @@ export function PlanView({ plan, onGenerate, generating = false, onDeleted }: Pl
         </div>
       )}
 
+      {dirty && (
+        <p className="text-sm text-muted">
+          Save or discard your changes to compare other foods and meals.
+        </p>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           {meals.map((meal, index) => (
@@ -166,6 +192,11 @@ export function PlanView({ plan, onGenerate, generating = false, onDeleted }: Pl
               warnAllergens={profile.data?.allergies}
               onChange={(next) => updateMeal(index, next)}
               onAddFood={(food) => void addFood(index, food)}
+              locked={dirty}
+              onReplaceFood={(item) =>
+                item.id !== null && setSwapping({ id: item.id, name: item.food.name })
+              }
+              onOtherMeals={() => setMealOptions(meal.mealType)}
             />
           ))}
         </div>
@@ -225,6 +256,19 @@ export function PlanView({ plan, onGenerate, generating = false, onDeleted }: Pl
           </Button>
         )}
       </div>
+
+      <FoodSwapDialog
+        planId={plan.id}
+        item={swapping}
+        onClose={() => setSwapping(null)}
+        onReplaced={replaced}
+      />
+      <MealOptionsDialog
+        planId={plan.id}
+        mealType={mealOptions}
+        onClose={() => setMealOptions(null)}
+        onReplaced={replaced}
+      />
 
       <Modal
         open={renaming}

@@ -17,3 +17,6 @@ export function planQueryKey(id: number) {
   return [...DIET_QUERY_KEY, 'plan', id] as const
 }
 export const PLAN_HISTORY_QUERY_KEY = ['diet', 'history'] as const
+/** Your prices; changing one changes every cost, so invalidate foods, plans and totals too. */
+export const PRICES_QUERY_KEY = ['prices'] as const
+export const BEST_VALUE_QUERY_KEY = ['foods', 'value'] as const

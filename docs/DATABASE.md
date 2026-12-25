@@ -174,7 +174,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 | **food_categories** | Grains, pulses, dairy, … | `name` and `slug` unique |
 | **food_items** | Composition per 100 g, serving size, price estimate, portion limits, `source` and `source_ref`, a `notes` caveat shown with the food, `is_common` (everyday foods listed first) | `slug` unique; partial unique index `uq_food_items_owner_name_active` on (`owner_id`, `lower(name)`) where `is_active`, so a user cannot have two active foods with the same name in any letter case and a deleted food frees its name; indexes on `name`, `category_id`, `owner_id`; CHECKs: kcal 0–900, macros ≥ 0, protein + carbs + fat ≤ 101 g, serving > 0, price and quantity both set or both NULL, portion min ≤ max, `base` ⇒ no owner, `custom` ⇒ owner |
 | ➕ **food_allergens** | Allergens in a food | PK (`food_item_id`, `allergen`); index on `allergen` |
-| ➕ **user_food_prices** | A user's own price for a food | PK (`user_id`, `food_item_id`); price ≥ 0, quantity > 0 |
+| ➕ **user_food_prices** | A user's own price for a system food, used instead of the estimate in every cost they see (dishes are priced by their ingredients) | PK (`user_id`, `food_item_id`); price ≥ 0, quantity > 0 |
 | **recipes** | Yield and instructions of a dish | `food_item_id` unique (1:1 with its food item); yield > 0; servings ≥ 1 |
 | **recipe_ingredients** | Ingredient lines | UNIQUE (`recipe_id`, `food_item_id`); quantity > 0 |
 

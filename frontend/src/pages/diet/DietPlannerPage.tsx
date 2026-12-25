@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { History, RefreshCw, Salad, Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { BestValueCard } from '@/components/diet/BestValueCard'
 import { HowPlansWork } from '@/components/diet/HowPlansWork'
 import { PlanView } from '@/components/diet/PlanView'
 import { Alert } from '@/components/ui/Alert'
@@ -13,6 +14,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getSection } from '@/config/sections'
 import { useToast } from '@/hooks/useToast'
+import { planVersion } from '@/lib/diet'
 import { CURRENT_PLAN_QUERY_KEY, DIET_QUERY_KEY, planQueryKey } from '@/lib/queryKeys'
 import { ApiError } from '@/services/api'
 import { generatePlan, getCurrentPlan } from '@/services/diet'
@@ -97,13 +99,16 @@ export default function DietPlannerPage() {
         {current.data && (
           <PlanView
             // A new or saved plan starts a fresh editor.
-            key={`${current.data.id}-${current.data.updated_at}`}
+            key={planVersion(current.data)}
             plan={current.data}
             onGenerate={() => generate.mutate()}
             generating={generate.isPending}
           />
         )}
-        <HowPlansWork />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <BestValueCard />
+          <HowPlansWork />
+        </div>
       </div>
     </>
   )
