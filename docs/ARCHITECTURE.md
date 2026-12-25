@@ -1,0 +1,229 @@
+# FitPlanner Architecture
+
+**Smart Fitness. Smarter Nutrition. Affordable Living.**
+
+## 1. Requirements summary
+
+FitPlanner turns a user's body parameters, goal, diet type, allergies and daily food budget (₹) into:
+
+1. Body analysis: BMI, BMR, TDEE, calorie target and macro targets, with explanations and safety warnings.
+2. A daily Indian diet plan (up to 5 meals) with grams, calories, macros and estimated cost per item, built to fit the budget.
+3. Food tools: a nutrition calculator, custom foods, recipes and a dated food diary.
+4. Training and tracking: workout plans, an exercise library, progress records with charts, and a weekly grocery list.
+5. An AI assistant that answers fitness and nutrition questions using the user's own data and the food database.
+
+Target users are students, gym beginners and budget-conscious people in India, so the defaults are Indian foods, INR and vegetarian-friendly protein sources.
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        SPA["React SPA<br/>TypeScript, Tailwind, React Router,<br/>TanStack Query, Recharts"]
+    end
+    subgraph Server
+        NGINX["nginx<br/>static files + /api proxy"]
+        API["FastAPI app<br/>/api/v1/*"]
+        DB[("PostgreSQL 16")]
+    end
+    LLM["OpenAI-compatible API<br/>(OpenAI, Groq, OpenRouter, Ollama…)"]
+
+    SPA -- "HTTPS, JSON, Bearer JWT" --> NGINX
+    NGINX --> API
+    API -- "SQLAlchemy 2.0 / psycopg 3" --> DB
+    API -- "httpx, server-side key only" --> LLM
+```
+
+In development, Vite serves the SPA on port 5173 and proxies `/api` to Uvicorn on port 8000, so the browser always talks to one origin.
+
+## 3. Backend layering
+
+```
+backend/app/
+├── main.py            App factory: middleware, exception handlers, router mounting
+├── api/               HTTP layer only: parse input, call a service, shape the response
+│   ├── deps.py        Shared dependencies (DB session, current user)
+│   └── v1/            One router module per feature
+├── schemas/           Pydantic request/response models (validation at the trust boundary)
+├── services/          Business logic and transactions; enforce ownership on every query
+├── calculators/       Pure functions with no DB or framework imports (body metrics,
+│                      nutrition maths, portion optimiser); unit-tested in isolation
+├── models/            SQLAlchemy ORM models (the schema)
+├── database/          Engine/session factory, declarative base, seed scripts
+├── core/              Settings, security (hashing, JWT), error types, logging, rate limits
+├── data/              Versioned seed data (foods, recipes, meal templates, exercises)
+└── tests/
+```
+
+Rules that keep the layers honest:
+
+- Routers never contain SQL or business rules. They call one service function and translate domain errors (`NotFoundError`, `ConflictError`, …) into HTTP responses through central exception handlers.
+- Services receive the authenticated `user_id` and always filter by it. A record owned by someone else returns **404**, so the API does not reveal that it exists.
+- Calculators take plain numbers or dataclasses and return dataclasses. They are deterministic and easy to unit-test.
+- The LLM never produces nutrient numbers. All nutrition comes from database composition data multiplied by quantities.
+
+### Request flow (example: log a diary entry)
+
+```mermaid
+sequenceDiagram
+    participant UI as React (DiaryPage)
+    participant R as api/v1/diary.py
+    participant S as services/diary_service.py
+    participant C as calculators/nutrition.py
+    participant DB as PostgreSQL
+    UI->>R: POST /api/v1/diary {food_item_id, quantity_g, meal_type, entry_date}
+    R->>R: Pydantic validation, JWT → current user
+    R->>S: add_entry(db, user_id, payload)
+    S->>DB: load food (system food or owned by user)
+    S->>C: nutrients_for(food, quantity_g)
+    C-->>S: kcal, protein, carbs, fat, fibre
+    S->>DB: INSERT food_diary (with nutrient snapshot), COMMIT
+    S-->>R: entry
+    R-->>UI: 201 Created {entry}
+    UI->>UI: TanStack Query invalidates "diary" and "dashboard" caches
+```
+
+### Error format
+
+Every error response uses one envelope so the frontend handles errors in one place:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Request validation failed",
+    "details": [{ "field": "body.age", "message": "Input should be greater than or equal to 13" }]
+  }
+}
+```
+
+## 4. Frontend architecture
+
+```
+frontend/src/
+├── main.tsx, App.tsx  Providers (Query, Auth, Theme) and the router
+├── layouts/           AppLayout (sidebar + top bar), AuthLayout
+├── pages/             One folder per sidebar section
+├── components/
+│   ├── ui/            Design-system primitives (Button, Card, Input, Modal, …)
+│   ├── charts/        Recharts wrappers (macro donut, weight trend, calorie bars)
+│   └── <feature>/     Feature components (MealCard, FoodSearch, …)
+├── services/          Typed API client and one module per backend feature
+├── hooks/             TanStack Query hooks (useDiary, useDietPlan, …)
+├── context/           AuthContext, ThemeContext
+└── types/             Shared TypeScript types mirroring API schemas
+```
+
+- **Server state:** TanStack Query handles caching, loading/error states and cache invalidation after mutations.
+- **Forms:** React Hook Form with Zod schemas, mirroring backend validation for instant feedback. The backend still validates everything.
+- **Routing:** public routes (`/login`, `/register`), an onboarding gate (users without a profile are sent to `/onboarding`), and protected app routes.
+- **Theming:** Tailwind v4 CSS variables with a class-based dark mode. The preference (light, dark or system) is stored in `localStorage`.
+
+## 5. Security model
+
+| Concern | Approach |
+|---|---|
+| Passwords | Argon2id via `pwdlib`; never logged or returned |
+| Tokens | Short-lived JWT (HS256) with `sub`, `exp`, `iat` and a `ver` claim. Changing the password or choosing "log out everywhere" increments `users.token_version`, which invalidates old tokens |
+| Authorisation | Every user-owned query filters by `user_id`; foreign records return 404. Isolation is covered by tests |
+| Input validation | Pydantic schemas with ranges and lengths, plus DB CHECK constraints as a second line |
+| SQL injection | SQLAlchemy parameterised queries only; no string-built SQL |
+| Secrets | Environment variables only (`JWT_SECRET_KEY`, `AI_API_KEY`, DB password); `.env` is git-ignored; the app refuses to start without a strong JWT secret |
+| CORS | Explicit allow-list from `CORS_ORIGINS`; production is same-origin behind nginx |
+| AI abuse and cost | Per-user hourly and daily limits, message length cap, output token cap, request timeout |
+| Brute force | Login attempts rate-limited per IP and email |
+| XSS | React escaping, no raw HTML rendering of AI output, CSP header in nginx |
+| Data minimisation | Age instead of date of birth; health flags are two booleans, not free-text conditions |
+
+## 6. Core algorithms
+
+### 6.1 Body analysis (Phase 4)
+
+| Metric | Method |
+|---|---|
+| BMI | kg / m². Shows WHO categories plus the lower Asian-Indian action points (23 and 25). Not classified for under-18s. Labelled as a screening number, not a health assessment |
+| BMR | Mifflin-St Jeor (1990): men `10W + 6.25H − 5A + 5`, women `10W + 6.25H − 5A − 161`; for "other", the midpoint constant −78 with a note. If body fat % is known, Katch-McArdle (`370 + 21.6 × lean mass`) is shown as a second estimate |
+| TDEE | BMR × activity factor (1.2, 1.375, 1.55, 1.725, 1.9) |
+| Calorie target | Loss: deficit of 20% of TDEE capped at 500 kcal/day, never below a 1,200/1,500 kcal floor. Gain: surplus of 15% capped at 500 kcal. Muscle building: about +10% capped at 300 kcal. Maintenance and general fitness: TDEE. The expected weekly change is shown (7,700 kcal ≈ 1 kg) |
+| Protein | g/kg by goal: loss 1.8, muscle 1.8, gain 1.6, general fitness 1.2 to 1.4, maintenance 1.2. If BMI is over 25, a reference weight at BMI 25 is used so targets stay realistic. Never below the ICMR-NIN RDA of 0.83 g/kg |
+| Fat / carbs | Fat 25% of energy; carbs take the remainder. A warning appears if carbs fall below 130 g |
+| Safety | Under 18, pregnant/breastfeeding, or a declared medical condition: the target stays at maintenance and a "consult a doctor or registered dietitian" warning is shown. A target weight below BMI 18.5 is flagged |
+
+### 6.2 Diet plan generation (Phase 6)
+
+1. **Filter foods**: diet class (vegan ⊂ vegetarian ⊂ eggetarian ⊂ non-vegetarian), no allergen overlap, not disliked, visible to the user.
+2. **Split calories across slots** by meals per day (for example, 5 meals: 25 / 10 / 30 / 10 / 25 %).
+3. **Choose a meal template per slot**, such as "Poha with peanuts + milk" or "Roti + dal + sabzi + curd". Choice is weighted by budget fit, protein density, user likes and variety. A template item that the user cannot eat is swapped for an allowed food with the same role.
+4. **Optimise portions**: minimise the weighted squared deviation from slot calories and daily protein, fat and carbs, plus a penalty for exceeding the budget. Each food's grams are bounded by realistic portion limits. The problem is a small convex one solved by projected gradient descent.
+5. **Round** to practical units (whole rotis and eggs, 5 to 10 g steps), then run a short repair pass to correct any drift.
+6. **Validate and explain**: totals, cost, and warnings such as "protein is 12 g short of target within ₹150".
+
+### 6.3 Budget optimisation and replacement (Phase 7)
+
+- Foods are ranked by **protein per ₹** and **kcal per ₹** using the user's price overrides. For example, soya chunks give about 2.6 g of protein per ₹ against about 0.45 g for paneer.
+- When a plan is over budget, the item with the worst value for money is swapped for a cheaper food with the same role, and portions are optimised again until the plan fits or no swap helps. Any remaining gap is reported honestly.
+- To **replace an item**, candidates with the same role are found and scaled to match the original's protein (protein foods) or calories (other foods). Each candidate shows its calorie, protein and cost difference, and the user picks one from a side-by-side comparison.
+- To **replace a meal**, a different template is chosen for that slot and only that slot is optimised again.
+
+### 6.4 AI assistant grounding (Phase 10)
+
+Each request sends the model a system prompt with the scope and safety rules, a compact user context (profile, targets, today's intake, active plan summary), and a short list of relevant foods from the database with their real values and prices. That list comes from keyword matches plus the top protein-per-₹ foods for the user's diet type. The model is told to use only these numbers. Provider errors, timeouts and missing configuration become clear messages instead of crashes.
+
+## 7. Dependencies
+
+### Backend (Python 3.11+)
+
+| Package | Purpose |
+|---|---|
+| fastapi, uvicorn[standard] | Web framework and ASGI server; OpenAPI docs at `/api/docs` |
+| pydantic v2, pydantic-settings, email-validator | Validation, typed settings from the environment |
+| SQLAlchemy 2.0, alembic, psycopg[binary] 3 | ORM, migrations, PostgreSQL driver |
+| PyJWT, pwdlib[argon2] | JWT tokens, Argon2 password hashing |
+| httpx | OpenAI-compatible client; FastAPI test client |
+| python-multipart | OAuth2 password form for Swagger "Authorize" |
+| pytest, ruff (dev) | Tests, lint and formatting |
+
+### Frontend (Node 20+)
+
+| Package | Purpose |
+|---|---|
+| react, react-dom 19, typescript | UI |
+| vite, @vitejs/plugin-react | Dev server and build |
+| tailwindcss v4, @tailwindcss/vite | Styling |
+| react-router 7 | Routing |
+| @tanstack/react-query 5 | Server state |
+| react-hook-form, zod, @hookform/resolvers | Forms and validation |
+| recharts | Charts |
+| lucide-react | Icons |
+| clsx, tailwind-merge | Class composition for reusable components |
+| eslint, typescript-eslint, vitest (dev) | Lint and tests |
+
+### Infrastructure
+
+PostgreSQL 16, Docker Compose (db, api, web), nginx (static hosting and reverse proxy).
+
+## 8. Technical challenges and mitigations
+
+| Challenge | Mitigation |
+|---|---|
+| **Trustworthy nutrient data.** Values must come from published tables, not from an LLM or memory | Import from IFCT 2017 (ICMR-NIN) and USDA FoodData Central with a source code per row. Cooked dishes are computed from raw ingredients and yield factors, and every value shows its source |
+| **Cooked versus raw weights** (rice roughly triples when cooked) | Recipes carry the total cooked yield, and the grocery list converts dishes back to raw ingredients |
+| **Prices vary by city and season** | Prices are editable estimates with per-user overrides, always labelled "estimated" |
+| **Targets that cannot all be met** (vegan, 140 g protein, ₹100) | The optimiser prioritises calories and protein, then budget, and reports shortfalls with concrete suggestions instead of failing silently |
+| **Plans that look unrealistic** (400 g soya chunks) | Meal templates, per-food portion limits and rounding to practical units |
+| **Health safety** | Conservative targets, maintenance-only mode for at-risk groups, warnings, and an assistant prompt that rules out diagnosis |
+| **LLM reliability and cost** | Grounded context, low temperature, token caps, rate limits, timeouts and a clear fallback message |
+| **Data isolation** | Ownership checks in services, 404 for foreign records, isolation tests per resource |
+| **Units** (ml, pieces, grams) | Grams are canonical; each food has a serving unit and a serving size in grams (1 roti = 40 g, 1 egg = 50 g) |
+| **Dates and time zones** | The client sends the user's local calendar date for diary, sessions and progress, so the server's UTC clock never shifts entries to the wrong day |
+| **Schema evolution** | Alembic migrations, a constraint naming convention, and non-native enums |
+
+## 9. References used by the calculation engine
+
+- Mifflin MD, St Jeor ST, et al. *A new predictive equation for resting energy expenditure in healthy individuals.* Am J Clin Nutr. 1990;51(2):241–247.
+- WHO Expert Consultation. *Appropriate body-mass index for Asian populations.* Lancet. 2004;363:157–163.
+- Misra A, et al. *Consensus statement for diagnosis of obesity… in Asian Indians.* JAPI. 2009;57:163–170.
+- ICMR-NIN. *Nutrient Requirements for Indians* (2020) and *Dietary Guidelines for Indians* (2024).
+- Longvah T, et al. *Indian Food Composition Tables 2017.* ICMR-NIN, Hyderabad.
+- Jäger R, et al. *ISSN position stand: protein and exercise.* J Int Soc Sports Nutr. 2017;14:20.
+- USDA FoodData Central, https://fdc.nal.usda.gov/

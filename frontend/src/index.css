@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+
+/* Class-based dark mode: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Brand palette (green accent) and type scale. */
+@theme {
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+  --color-brand-950: #022c22;
+
+  /* Macro colours, reused by charts and progress bars. */
+  --color-protein: #3b82f6;
+  --color-carbs: #f59e0b;
+  --color-fat: #ef4444;
+  --color-fibre: #8b5cf6;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+}
+
+/* Semantic surface tokens that switch with the theme: bg-surface, text-foreground, … */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+}
+
+:root {
+  --background: #f5f7f6;
+  --surface: #ffffff;
+  --surface-muted: #f0f3f2;
+  --border: #e3e8e6;
+  --foreground: #101828;
+  --muted: #5b6472;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0a0f0d;
+  --surface: #111816;
+  --surface-muted: #18211e;
+  --border: #24302c;
+  --foreground: #e8eeec;
+  --muted: #94a3a0;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}

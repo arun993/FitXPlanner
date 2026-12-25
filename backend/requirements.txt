@@ -1,0 +1,14 @@
+# Runtime dependencies. Exact versions are pinned after the first successful install
+# (see docs/ROADMAP.md, Phase 1 verification).
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32
+pydantic>=2.9,<3
+pydantic-settings>=2.6
+email-validator>=2.2
+SQLAlchemy>=2.0.36,<2.1
+alembic>=1.14
+psycopg[binary]>=3.2
+PyJWT>=2.10
+pwdlib[argon2]>=0.2.1
+httpx>=0.28
+python-multipart>=0.0.18

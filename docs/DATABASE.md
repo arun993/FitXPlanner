@@ -1,0 +1,235 @@
+# FitPlanner Database Design
+
+PostgreSQL 16 is the target. The schema is defined by the SQLAlchemy models in `backend/app/models/`, and Alembic migrations in `backend/alembic/versions/` change it over time. The 23 tables are the 16 required by the specification plus 7 that keep it normalised (marked ➕).
+
+## 1. Entity-relationship diagram
+
+```mermaid
+erDiagram
+    users ||--o| user_profiles : "has"
+    users ||--o{ user_allergies : "declares"
+    users ||--o{ user_food_preferences : "likes / dislikes"
+    users ||--o{ user_food_prices : "overrides price"
+    users ||--o{ food_items : "owns custom"
+    users ||--o{ diet_plans : "owns"
+    users ||--o{ food_diary : "logs"
+    users ||--o{ workout_plans : "owns"
+    users ||--o{ workout_sessions : "completes"
+    users ||--o{ progress_records : "records"
+    users ||--o{ grocery_lists : "owns"
+    users ||--o{ chat_history : "chats"
+
+    food_categories ||--o{ food_items : "groups"
+    food_items ||--o{ food_allergens : "contains"
+    food_items ||--o{ user_food_preferences : "rated in"
+    food_items ||--o{ user_food_prices : "priced in"
+    food_items ||--o| recipes : "is defined by"
+    recipes ||--|{ recipe_ingredients : "lists"
+    food_items ||--o{ recipe_ingredients : "is ingredient in"
+
+    diet_plans ||--|{ diet_meals : "contains"
+    diet_meals ||--|{ diet_meal_items : "contains"
+    food_items ||--o{ diet_meal_items : "portioned as"
+    food_items ||--o{ food_diary : "logged as"
+
+    workout_plans ||--|{ workout_plan_days : "schedules"
+    workout_plan_days ||--|{ workout_plan_exercises : "prescribes"
+    exercises ||--o{ workout_plan_exercises : "used in"
+    workout_plans |o--o{ workout_sessions : "tracked by"
+    workout_plan_days |o--o{ workout_sessions : "completed as"
+
+    diet_plans |o--o{ grocery_lists : "generates"
+    grocery_lists ||--|{ grocery_items : "contains"
+    food_items |o--o{ grocery_items : "bought as"
+    food_categories |o--o{ grocery_items : "categorises"
+
+    users {
+        int id PK
+        string email UK "lower-case"
+        string password_hash "Argon2id"
+        int token_version "JWT revocation"
+    }
+    user_profiles {
+        int user_id PK, FK
+        int age "13-100"
+        string gender
+        decimal height_cm
+        decimal current_weight_kg
+        decimal target_weight_kg
+        string fitness_goal
+        string diet_preference
+        decimal daily_budget_inr
+        int meals_per_day "3-5"
+    }
+    food_items {
+        int id PK
+        string slug UK
+        string name
+        int category_id FK
+        int owner_id FK "NULL = system food"
+        string kind "base | custom | recipe"
+        string diet_class
+        string meal_role
+        decimal kcal_per_100g
+        decimal protein_per_100g
+        decimal price_inr "estimate"
+        string source
+    }
+    recipes {
+        int id PK
+        int food_item_id FK, UK
+        decimal total_yield_g
+    }
+    diet_plans {
+        int id PK
+        int user_id FK
+        string status
+        bool is_active "max 1 per user"
+        decimal target_kcal
+        decimal daily_budget_inr
+    }
+    food_diary {
+        int id PK
+        int user_id FK
+        date entry_date
+        string meal_type
+        int food_item_id FK
+        decimal quantity_g
+        decimal kcal "snapshot"
+    }
+    workout_plans {
+        int id PK
+        int user_id FK
+        string split_type
+        bool is_active "max 1 per user"
+    }
+    exercises {
+        int id PK
+        string name UK
+        string primary_muscle
+        string equipment
+    }
+    progress_records {
+        int id PK
+        int user_id FK
+        date recorded_on "UK with user_id"
+        decimal weight_kg
+    }
+    grocery_lists {
+        int id PK
+        int user_id FK
+        int diet_plan_id FK
+        date week_start
+    }
+    chat_history {
+        int id PK
+        int user_id FK
+        string role
+        text content
+    }
+```
+
+## 2. Relationship summary
+
+| Relationship | Cardinality | On delete |
+|---|---|---|
+| users → user_profiles | 1 : 0..1 (shared primary key) | CASCADE |
+| users → every user-owned table | 1 : N | CASCADE |
+| food_categories → food_items | 1 : N | NO ACTION (a category in use cannot be deleted) |
+| food_items → food_allergens | 1 : N | CASCADE |
+| food_items → recipes | 1 : 0..1 (a recipe defines one food item) | CASCADE |
+| recipes → recipe_ingredients → food_items | M : N through recipe_ingredients | CASCADE / NO ACTION |
+| diet_plans → diet_meals → diet_meal_items → food_items | 1 : N : N, then N : 1 | CASCADE / NO ACTION |
+| workout_plans → workout_plan_days → workout_plan_exercises → exercises | 1 : N : N, then N : 1 | CASCADE / NO ACTION |
+| workout_plans / workout_plan_days → workout_sessions | 1 : N, optional | SET NULL (history survives plan deletion) |
+| diet_plans → grocery_lists | 1 : N, optional | SET NULL |
+| grocery_lists → grocery_items | 1 : N | CASCADE |
+| food_items / food_categories → grocery_items | 1 : N, optional | SET NULL |
+
+References to `food_items` from plans, recipes and the diary use **NO ACTION** rather than RESTRICT. PostgreSQL checks NO ACTION at the end of the statement, so deleting a user (which cascades to their custom foods *and* to the diary entries that use them) succeeds in one statement. A food that another row still uses cannot be deleted; custom foods are therefore soft-deleted with `is_active = false`.
+
+## 3. Tables
+
+Every table has an integer primary key unless noted. Every `user_id` column is `NOT NULL REFERENCES users(id) ON DELETE CASCADE`. `created_at` / `updated_at` are `timestamptz` with database defaults.
+
+### Identity and profile
+
+| Table | Purpose | Keys and constraints |
+|---|---|---|
+| **users** | Accounts | `email` unique index; CHECK `email = lower(email)`; `token_version` default 0 |
+| **user_profiles** | Onboarding data (1:1) | PK = FK `user_id`; CHECKs: age 13–100, height 100–250 cm, weights 25–300 kg, body fat 3–70 % or NULL, workout days 0–7, budget > 0, meals 3–5; enum CHECKs on gender, activity, goal and diet |
+| ➕ **user_allergies** | Allergens to avoid | PK (`user_id`, `allergen`); allergen CHECK against a fixed list |
+| ➕ **user_food_preferences** | Preferred and disliked foods | PK (`user_id`, `food_item_id`); index on `food_item_id`; `preference` ∈ {preferred, disliked} |
+
+### Food
+
+| Table | Purpose | Keys and constraints |
+|---|---|---|
+| **food_categories** | Grains, pulses, dairy, … | `name` and `slug` unique |
+| **food_items** | Composition per 100 g, serving size, price estimate, portion limits, source | `slug` unique; UNIQUE (`owner_id`, `name`); indexes on `name`, `category_id`, `owner_id`; CHECKs: kcal 0–900, macros ≥ 0, protein + carbs + fat ≤ 101 g, serving > 0, price and quantity both set or both NULL, portion min ≤ max, `base` ⇒ no owner, `custom` ⇒ owner |
+| ➕ **food_allergens** | Allergens in a food | PK (`food_item_id`, `allergen`); index on `allergen` |
+| ➕ **user_food_prices** | A user's own price for a food | PK (`user_id`, `food_item_id`); price ≥ 0, quantity > 0 |
+| **recipes** | Yield and instructions of a dish | `food_item_id` unique (1:1 with its food item); yield > 0; servings ≥ 1 |
+| **recipe_ingredients** | Ingredient lines | UNIQUE (`recipe_id`, `food_item_id`); quantity > 0 |
+
+### Diet and diary
+
+| Table | Purpose | Keys and constraints |
+|---|---|---|
+| **diet_plans** | One generated day plan with a snapshot of its targets | Index (`user_id`, `created_at`); **partial unique index** on `user_id` WHERE `is_active`; target and budget CHECKs |
+| **diet_meals** | One meal per slot | UNIQUE (`diet_plan_id`, `meal_type`) |
+| ➕ **diet_meal_items** | Food + grams in a meal | Index on `diet_meal_id`, `food_item_id`; 0 < quantity ≤ 2,000 g |
+| **food_diary** | Logged food with a nutrient snapshot | Index (`user_id`, `entry_date`); 0 < quantity ≤ 5,000 g; nutrients ≥ 0 |
+
+### Training and progress
+
+| Table | Purpose | Keys and constraints |
+|---|---|---|
+| **exercises** | Exercise library | `slug` and `name` unique; index on `primary_muscle` |
+| **workout_plans** | Generated programme | **Partial unique index** on `user_id` WHERE `is_active`; days 1–7; duration 15–180 min; `equipment` JSON snapshot |
+| ➕ **workout_plan_days** | Day N of a plan | UNIQUE (`workout_plan_id`, `day_number`); day 1–7 |
+| ➕ **workout_plan_exercises** | Sets, reps and rest for an exercise on a day | sets 1–10; 1 ≤ reps_min ≤ reps_max ≤ 300; rest 0–600 s |
+| **workout_sessions** | Completed workouts | Index (`user_id`, `session_date`); UNIQUE (`user_id`, `plan_day_id`, `session_date`) prevents double completion |
+| **progress_records** | Weight and measurements | UNIQUE (`user_id`, `recorded_on`): one check-in per day; range CHECKs on every measurement |
+
+### Grocery and assistant
+
+| Table | Purpose | Keys and constraints |
+|---|---|---|
+| **grocery_lists** | Weekly list | Index (`user_id`, `week_start`); budget ≥ 0 |
+| **grocery_items** | Line items, generated or custom | Index on `grocery_list_id`, `food_item_id`; quantity > 0; cost ≥ 0 or NULL |
+| **chat_history** | Assistant messages; also used to count requests for rate limits | Index (`user_id`, `created_at`) |
+
+## 4. Design decisions
+
+**Normalisation.** The schema is in third normal form, with two deliberate exceptions, both documented in the models:
+
+1. `food_diary` stores a nutrient snapshot. It records what was eaten on that date, which must not change if a custom food is edited later.
+2. `workout_plans.equipment` is a JSON snapshot of the generator's input. It is never filtered or joined on.
+
+Multi-valued attributes that *are* queried (allergies, food likes and dislikes) use association tables.
+
+**Enumerations** are `VARCHAR(32)` with a named CHECK constraint, not native PostgreSQL enums, so adding a value is an ordinary migration.
+
+**Naming convention.** Indexes and constraints get deterministic names (`ix_…`, `uq_…`, `ck_<table>_<rule>`, `fk_…`, `pk_…`), so later migrations can refer to them.
+
+**Numbers.** Measurements and money are `NUMERIC` (exact storage and rounding) and are read into Python as floats for calculation. Nutrients are always per 100 g; quantities are always grams.
+
+**Diet class.** Each food stores the most restrictive diet that permits it. With the order vegan (0) < vegetarian (1) < eggetarian (2) < non-vegetarian (3), a food is allowed when its rank is less than or equal to the user's.
+
+## 5. Data isolation
+
+- Every user-owned row carries `user_id`, or belongs to a parent that does (for example, `diet_meal_items` → `diet_meals` → `diet_plans.user_id`).
+- Services always filter by the authenticated user's id, and a record owned by someone else returns 404.
+- System foods (`owner_id IS NULL`) are readable by everyone. Custom foods and recipes are visible only to their owner.
+- Deleting an account removes all of the user's private data in one statement through `ON DELETE CASCADE`. A schema test covers this.
+
+## 6. Migrations
+
+```bash
+cd backend
+alembic revision --autogenerate -m "describe the change"   # always review the generated file
+alembic upgrade head
+alembic downgrade -1
+alembic check        # fails if the models and the database have drifted apart
+```
