@@ -6,16 +6,23 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phase 1 is verified end to end (see the verification log). Phase 2 (UI design system and app shell) is next.
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 and 2 are verified (see the verification log). **Phase 3 (authentication and profiles) is next.**
 
-To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers".
+The Phase 2 frontend already calls the auth endpoints, so Phase 3 starts on the backend:
+
+1. Build `POST /auth/register`, `POST /auth/login`, `POST /auth/token` and `GET /auth/me` to match the [frontend contract](#api-contract-the-frontend-already-uses) below, with Argon2 hashing, PyJWT and `token_version`.
+2. Add login rate limiting, then `GET/PUT /profile` (including allergies and food likes/dislikes).
+3. Replace the onboarding placeholder (`frontend/src/pages/onboarding/OnboardingPage.tsx`) with the multi-step form, and the profile card in `pages/profile/ProfilePage.tsx` with the real profile. After saving, invalidate `CURRENT_USER_QUERY_KEY` so `has_profile` refreshes and the onboarding gate opens.
+4. Sign in end to end in the browser: register, onboarding, dashboard, sign out, sign in again.
+
+To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". Until Phase 3, the signed-in screens can only be seen in tests or with `/api/v1/auth/me` stubbed in the browser. The component gallery at `/dev/components` and the `/status` page need no sign-in.
 
 ## Phase overview
 
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Project setup, architecture, database schema, tooling | ✅ Verified on PostgreSQL 16.16, Python 3.12 and 3.11, Node 24 |
-| 2 | UI design system, app shell, sidebar, theming, page layouts | ⬜ |
+| 2 | UI design system, app shell, sidebar, theming, page layouts | ✅ 81 frontend tests; 17 screens checked in Chromium, light and dark, desktop and phone |
 | 3 | Authentication (register/login/JWT), onboarding, profile management | ⬜ |
 | 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | 🟡 Engine and 31 unit tests done; API endpoint pending |
 | 5 | Food database import, search, calorie calculator, custom foods, recipes | 🟡 Nutrition and recipe maths with 13 unit tests done; data import and API pending |
@@ -44,16 +51,33 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 - [x] Backend tests run, `alembic upgrade head` applied on PostgreSQL, both servers started, System Status page reports API and database OK
 
 ### Phase 2: UI and frontend
-- [ ] Design tokens (green accent, light/dark), typography, spacing scale
-- [ ] Reusable components: Button, Card, Input, Select, Badge, Modal, Tabs, ProgressBar, StatCard, EmptyState, Skeleton, Toast
-- [ ] App shell: collapsible sidebar (10 sections), top bar, mobile drawer
-- [ ] Route structure with protected routes and onboarding gate
+- [x] Design tokens in `src/index.css`: green brand scale, macro colours, light/dark surfaces, focus ring, radii, shadows, motion (reduced-motion respected), WCAG AA contrast rules; self-hosted Inter variable font; Tailwind's 4 px spacing scale
+- [x] Reusable components in `src/components/ui/`: Button (and `buttonVariants` for links), Card, Input, PasswordInput, Select, Badge, Alert, Modal, Drawer, Tabs, ProgressBar, StatCard, EmptyState, Skeleton, Spinner, PageHeader, and toasts (`ToastProvider` + `useToast`)
+- [x] App shell (`layouts/AppLayout.tsx`): sidebar with the ten sections in brief order, collapsible to an icon rail (remembered per device), mobile drawer, top bar with theme toggle, skip link, focus moved to the page heading after navigation, page titles, medical and price disclaimer
+- [x] Route structure (`src/routes.tsx`): `GuestOnly` (sign-in, registration), `RequireAuth`, `RequireProfile` (the onboarding gate), open-redirect-safe `?next=`, lazy-loaded pages, route error screen
+- [x] Sign-in and registration pages with Zod validation and API field errors, wired to the Phase 3 contract; session store with expiry handling and cross-tab sign-out
+- [x] Pages: Dashboard (metric tiles show "—" until Phase 4, section directory), My Profile (account details), Settings (theme, sign out), onboarding stand-in, and a planned-features page for each section built later
+- [x] Frontend tests: Vitest, Testing Library and jsdom (`npm test`)
+- [x] Development-only component gallery at `/dev/components`, left out of production builds
 
 ### Phase 3: Authentication and profiles
 - [ ] `POST /auth/register`, `POST /auth/login`, `POST /auth/token` (Swagger), `GET /auth/me`
 - [ ] Argon2 password hashing (pwdlib), PyJWT access tokens, token versioning for "log out everywhere"
 - [ ] Login rate limiting
 - [ ] Multi-step onboarding form; `GET/PUT /profile` including allergies and food likes/dislikes
+- [ ] Settings: change password, sign out on every device
+
+#### API contract the frontend already uses
+
+Defined in `frontend/src/services/auth.ts` and `frontend/src/types/api.ts`. All paths are under `/api/v1`, and errors use the standard envelope.
+
+| Endpoint | Request | Success | Errors the UI handles |
+|---|---|---|---|
+| `POST /auth/register` | `{full_name, email, password}` (password 8 to 128 characters) | `201` `{access_token, token_type: "bearer", expires_in}` | `422` with `details[].field` such as `body.email` (shown on that field); `409 conflict` for an existing email (shown above the form) |
+| `POST /auth/login` | `{email, password}` | `200`, same token body | `401 not_authenticated` "Incorrect email or password" (shown above the form); `429` when rate-limited |
+| `GET /auth/me` | `Authorization: Bearer <token>` | `200` `{id, email, full_name, has_profile}` | `401` ends the session and shows "Your session has ended" |
+
+The client trims the email but does not lower-case it; the backend normalises it. Any `401` on a request that carried the session token ends the session, but a `401` from the sign-in form does not.
 
 ### Phase 4: Body analysis engine
 - [x] Pure-Python calculators with unit tests (`app/calculators/body.py`, 31 tests)
@@ -112,6 +136,12 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 1 | `npm run typecheck`, `npm run lint`, `npm run build` | ✅ clean; bundle 402.7 kB JS (126.6 kB gzip) |
 | 1 | PostgreSQL + Uvicorn + Vite, `GET /api/v1/health` directly and through the Vite proxy, `/api/docs` | ✅ 200 `{"status":"ok","database":"ok"}` both ways; docs 200 |
 | 1 | System Status page in headless Chromium | ✅ API "Online", database "Connected", AI "Not configured", no console errors. With PostgreSQL stopped: API 503 `degraded`, page shows "Unavailable" |
+| 2 | `npm run typecheck`, `npm run lint`, `prettier --check` | ✅ clean (test files included) |
+| 2 | `npm test` (Vitest 5, jsdom 31) | ✅ 81 passed in 9 files, no warnings: components, theme, toasts, API client, session expiry, route guards, safe `?next=`, app shell, sign-in and registration |
+| 2 | `npm run build`, `npm audit` | ✅ main bundle 441.5 kB (138.6 kB gzip); each page is its own chunk; the dev gallery is not in the build; 0 vulnerabilities |
+| 2 | Headless Chromium, 1440×900 and 390×844, light and dark: sign-in, registration errors, dashboard, collapsed sidebar, mobile drawer, settings, onboarding, 404, component gallery, modal and toast, status page, expired session | ✅ 17 screens, no console errors. `/auth/me` was stubbed in the browser for signed-in screens (the endpoint arrives in Phase 3); the status page used the real API and PostgreSQL |
+| 2 | Bug found by the browser check | ✅ Fixed: the AuthProvider cleared the query cache on a first anonymous visit, which left `/status` on "Checking…". Two regression tests fail on the old code and pass now |
+| 2 | Contrast review of the screenshots | ✅ Fixed: dark-mode danger buttons used dark text on red-500 (below 4.5:1); they now use white on red-600 in both themes |
 | 4 | `pytest app/tests/unit` (body analysis engine) | ✅ 31 passed |
 | 5 | `pytest app/tests/unit` (nutrition and recipe maths) | ✅ 13 passed |
 
@@ -166,3 +196,12 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D17 | Zod 4 and Recharts 3 instead of Zod 3 and Recharts 2; `react-is` pinned to the React version | Zod 3 has a high-severity advisory (GHSA-mrhx-c7xc-m3w5) fixed only in 4.6.6. Neither library was used in code yet, so upgrading cost nothing. Recharts requires `react-is` to match React |
 | D18 | Exact backend pins and a committed npm lockfile. SQLAlchemy stays on 2.0.x; Vite 6, ESLint 9, TypeScript 5.8, React Router 7 and lucide-react 0.x stay on their current majors | Reproducible installs. SQLAlchemy 2.1, Vite 8, ESLint 10, TypeScript 7 and React Router 8 now exist, but moving majors mid-build adds churn (typescript-eslint does not support TypeScript 7 yet). Revisit in Phase 11 |
 | D19 | Integration tests can target PostgreSQL through `TEST_DATABASE_URL` (database name must end in `_test`) | SQLite stays the zero-setup default; the PostgreSQL run proves the constraint and cascade behaviour the schema documents |
+| D20 | The frontend defines the auth API contract in Phase 2 (table under Phase 3), and `GET /auth/me` returns `has_profile` | The guards and sign-in pages are real code, not placeholders; the onboarding gate needs a single request |
+| D21 | The access token lives in `localStorage` behind a small store (`lib/session.ts`) read with `useSyncExternalStore` | A reload keeps the user signed in and other tabs follow sign-out. The XSS exposure of `localStorage` is limited by React escaping, the Phase 11 CSP, short token lifetimes and `token_version` revocation |
+| D22 | Modal and mobile drawer use the native `<dialog>` with `showModal()` | The browser provides focus trapping, Escape, an inert background and focus return. Toasts render outside the dialog, so errors inside an open modal use an inline `Alert` |
+| D23 | Sections built in later phases show their planned features and phase, from `config/sections.ts`; the dashboard tiles show "—" | No invented numbers (brief §17). One file drives the sidebar, the section pages and the dashboard directory |
+| D24 | Pages are lazy route modules; layouts and guards stay in the main bundle | Each page downloads on first visit, and the form libraries load with the sign-in pages, without a loading flash for the shell |
+| D25 | Contrast rules: brand-700 for green text and primary buttons in light mode, brand-500 buttons with brand-950 text in dark mode, white on red-600 for danger | brand-600 with white text is 3.8:1, below WCAG AA (4.5:1) |
+| D26 | Self-hosted Inter (`@fontsource-variable/inter`) | No third-party font CDN, so no extra privacy exposure or CSP entry |
+| D27 | Frontend tests use Vitest 5, Testing Library and jsdom 31, which need Node 22.22+ or 24.15+ (`engines`). Node 20 reached end of life in April 2026 | jsdom has no `showModal()`, so `src/test/setup.ts` emulates it |
+| D28 | A development-only component gallery at `/dev/components` | Visual checks of every component in both themes without Storybook. `import.meta.env.DEV` keeps it out of production builds |

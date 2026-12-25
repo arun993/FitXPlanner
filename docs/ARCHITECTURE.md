@@ -101,30 +101,40 @@ Every error response uses one envelope so the frontend handles errors in one pla
 
 ```
 frontend/src/
-├── main.tsx, App.tsx  Providers (Query, Auth, Theme) and the router
-├── layouts/           AppLayout (sidebar + top bar), AuthLayout
-├── pages/             One folder per sidebar section
+├── main.tsx, App.tsx   Providers (Theme → Query → Toast → Auth) and the router
+├── routes.tsx          Route tree with guards; pages load lazily
+├── config/sections.ts  The ten sidebar sections: path, label, icon, summary, planned phase
+├── layouts/            AppLayout (sidebar, drawer, top bar), AuthLayout (sign-in pages)
+├── pages/              One folder per section; PlannedSectionPage stands in until a phase builds it
 ├── components/
-│   ├── ui/            Design-system primitives (Button, Card, Input, Modal, …)
-│   ├── charts/        Recharts wrappers (macro donut, weight trend, calorie bars)
-│   └── <feature>/     Feature components (MealCard, FoodSearch, …)
-├── services/          Typed API client and one module per backend feature
-├── hooks/             TanStack Query hooks (useDiary, useDietPlan, …)
-├── context/           AuthContext, ThemeContext
-└── types/             Shared TypeScript types mirroring API schemas
+│   ├── ui/             Design-system primitives (Button, Card, Input, Select, Modal, Tabs, …)
+│   ├── layout/         Sidebar and its content, top bar, logo
+│   ├── routing/        RequireAuth, RequireProfile, GuestOnly, full-page loading and error screens
+│   ├── theme/          ThemeToggle (light/dark) and ThemeSelector (light/dark/system)
+│   ├── charts/         Recharts wrappers (Phase 8)
+│   └── <feature>/      Feature components (MealCard, FoodSearch, …)
+├── context/            Theme, Toast and Auth providers and their contexts
+├── hooks/              useAuth, useTheme, useToast, useDocumentTitle; TanStack Query hooks per feature
+├── lib/                session (token store), redirect (safe ?next=), validation (Zod), form errors, formatting
+├── services/           Typed API client and one module per backend feature
+├── types/              Shared TypeScript types mirroring API schemas
+└── test/               Vitest setup, render helpers and a fetch mock
 ```
 
 - **Server state:** TanStack Query handles caching, loading/error states and cache invalidation after mutations.
-- **Forms:** React Hook Form with Zod schemas, mirroring backend validation for instant feedback. The backend still validates everything.
-- **Routing:** public routes (`/login`, `/register`), an onboarding gate (users without a profile are sent to `/onboarding`), and protected app routes.
-- **Theming:** Tailwind v4 CSS variables with a class-based dark mode. The preference (light, dark or system) is stored in `localStorage`.
+- **Forms:** React Hook Form with Zod 4 schemas, mirroring backend validation for instant feedback. API validation errors (`details[].field`) are shown on the matching field. The backend still validates everything.
+- **Routing:** guards are layout routes. `GuestOnly` wraps `/login` and `/register`; `RequireAuth` sends anonymous visitors to `/login?next=…`; `RequireProfile` is the onboarding gate and sends users without a profile to `/onboarding`. `?next=` only accepts same-origin paths, so it cannot be used as an open redirect. `/status` is public.
+- **Session:** the access token is kept in `localStorage` and read through `lib/session.ts`. The API client attaches it to every request. A `401` on a request that carried it ends the session, clears cached data and shows a notice; other tabs follow through the `storage` event. A new token is checked with `GET /auth/me` before the session starts, so a failed sign-in leaves the form as it was.
+- **Theming:** Tailwind v4 CSS variables with a class-based dark mode. The preference (light, dark or system) is stored in `localStorage`, and `public/theme-init.js` applies it before the first paint.
+- **Accessibility:** a skip link, one `<h1>` per page that receives focus after navigation, page titles, native `<dialog>` for modals and the mobile drawer, `aria-current` on the active section, labelled form controls with described errors, and WCAG AA colour contrast (rules in `src/index.css`).
+- **Tests:** Vitest with Testing Library and jsdom. Route tests render the real route tree in a memory router, with either a fake auth state or the real `AuthProvider` against a mocked `fetch`.
 
 ## 5. Security model
 
 | Concern | Approach |
 |---|---|
 | Passwords | Argon2id via `pwdlib`; never logged or returned |
-| Tokens | Short-lived JWT (HS256) with `sub`, `exp`, `iat` and a `ver` claim. Changing the password or choosing "log out everywhere" increments `users.token_version`, which invalidates old tokens |
+| Tokens | Short-lived JWT (HS256) with `sub`, `exp`, `iat` and a `ver` claim. Changing the password or choosing "log out everywhere" increments `users.token_version`, which invalidates old tokens. The browser keeps the token in `localStorage` (decision D21) and sends it as a Bearer header |
 | Authorisation | Every user-owned query filters by `user_id`; foreign records return 404. Isolation is covered by tests |
 | Input validation | Pydantic schemas with ranges and lengths, plus DB CHECK constraints as a second line |
 | SQL injection | SQLAlchemy parameterised queries only; no string-built SQL |
@@ -183,7 +193,7 @@ Each request sends the model a system prompt with the scope and safety rules, a 
 | python-multipart | OAuth2 password form for Swagger "Authorize" |
 | pytest, ruff (dev) | Tests, lint and formatting |
 
-### Frontend (Node 20+)
+### Frontend (Node 22.22+ or 24.15+)
 
 | Package | Purpose |
 |---|---|
@@ -192,11 +202,13 @@ Each request sends the model a system prompt with the scope and safety rules, a 
 | tailwindcss v4, @tailwindcss/vite | Styling |
 | react-router 7 | Routing |
 | @tanstack/react-query 5 | Server state |
-| react-hook-form, zod, @hookform/resolvers | Forms and validation |
-| recharts | Charts |
+| react-hook-form, zod 4, @hookform/resolvers | Forms and validation |
+| recharts 3, react-is | Charts (`react-is` must match the React version) |
 | lucide-react | Icons |
+| @fontsource-variable/inter | Self-hosted Inter font |
 | clsx, tailwind-merge | Class composition for reusable components |
-| eslint, typescript-eslint, vitest (dev) | Lint and tests |
+| eslint, typescript-eslint, prettier (dev) | Lint and formatting |
+| vitest, @testing-library/react, user-event, jest-dom, jsdom (dev) | Component and route tests |
 
 ### Infrastructure
 

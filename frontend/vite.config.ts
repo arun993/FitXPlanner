@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath, URL } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -18,6 +19,24 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       // The browser only ever talks to the Vite origin; /api is forwarded to FastAPI.
       proxy: { '/api': { target: apiTarget, changeOrigin: true } },
+    },
+    build: {
+      rollupOptions: {
+        onwarn(warning, defaultHandler) {
+          // Zod 4 ships /*#__PURE__*/ comments in positions Rollup ignores. Harmless.
+          if (warning.code === 'INVALID_ANNOTATION' && warning.id?.includes('/node_modules/zod/')) {
+            return
+          }
+          defaultHandler(warning)
+        },
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      css: false,
+      restoreMocks: true,
+      unstubGlobals: true,
     },
   }
 })

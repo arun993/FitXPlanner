@@ -8,13 +8,16 @@ FitPlanner is a full-stack fitness and nutrition planner for Indian food habits 
 
 ## Status
 
-Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed and pending work and the verification log. **Phase 1 (project setup and architecture)** is complete: dependencies are pinned, the initial migration is applied to PostgreSQL 16, and the test suite passes on SQLite and PostgreSQL.
+Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed and pending work and the verification log.
+
+- **Phase 1 (project setup and architecture)** is complete: dependencies are pinned, the initial migration is applied to PostgreSQL 16, and the backend tests pass on SQLite and PostgreSQL.
+- **Phase 2 (UI and frontend)** is complete: the design system, the app shell with the ten sidebar sections, light and dark themes, and route guards with the onboarding gate. Sign-in and registration are built against the auth API that Phase 3 adds, so signing in works from Phase 3 onwards. Until then, `/status` and the development-only component gallery at `/dev/components` work without an account.
 
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS v4, React Router 7, TanStack Query, React Hook Form + Zod, Recharts, Lucide icons |
+| Frontend | React 19, TypeScript, Vite 6, Tailwind CSS v4, React Router 7, TanStack Query, React Hook Form + Zod 4, Recharts 3, Lucide icons; Vitest and Testing Library for tests |
 | Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic |
 | Database | PostgreSQL 16 |
 | Auth | JWT (PyJWT), Argon2id password hashing (pwdlib) |
@@ -57,7 +60,7 @@ Open http://localhost:8080. The API documentation is at http://localhost:8080/ap
 
 ## Local development
 
-Requirements: Python 3.11+, Node.js 20+, and PostgreSQL 16 (local install, or `docker compose up db`).
+Requirements: Python 3.11+, Node.js 22.22+ or 24.15+ (current LTS lines), and PostgreSQL 16 (local install, or `docker compose up db`).
 
 ### 1. Database
 
@@ -88,7 +91,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Vite forwards `/api` requests to the backend on port 8000.
+Open http://localhost:5173. Vite forwards `/api` requests to the backend on port 8000. In development, http://localhost:5173/dev/components shows every design-system component in both themes (this page is not part of production builds).
 
 ## Tests and code quality
 
@@ -102,6 +105,7 @@ TEST_DATABASE_URL=postgresql+psycopg://fitplanner:<password>@localhost:5432/fitp
 ruff check . && ruff format --check .
 
 cd ../frontend
+npm test                # components, route guards, session handling, sign-in forms (Vitest)
 npm run typecheck && npm run lint
 ```
 

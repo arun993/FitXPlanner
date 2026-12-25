@@ -80,8 +80,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   requestHeaders.set('Accept', 'application/json')
   if (body !== undefined) requestHeaders.set('Content-Type', 'application/json')
 
-  const token = hooks.getToken()
-  if (token) requestHeaders.set('Authorization', `Bearer ${token}`)
+  // An explicit Authorization header (for example while verifying a new token) wins.
+  const sessionToken = hooks.getToken()
+  const usesSession = sessionToken !== null && !requestHeaders.has('Authorization')
+  if (usesSession) requestHeaders.set('Authorization', `Bearer ${sessionToken}`)
 
   let response: Response
   try {
@@ -104,7 +106,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const payload: unknown = await response.json().catch(() => null)
 
   if (!response.ok) {
-    if (response.status === 401) hooks.onUnauthorized()
+    // Only a rejected session token ends the session; a wrong password on the sign-in
+    // form is an ordinary 401 that the form displays.
+    if (response.status === 401 && usesSession) hooks.onUnauthorized()
     const error = isErrorBody(payload) ? payload.error : undefined
     throw new ApiError(
       response.status,

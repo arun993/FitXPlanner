@@ -22,5 +22,5 @@ These rules apply to every session on this repository.
 ## Code conventions
 - Backend layers: `api/` routers stay thin, `services/` hold business logic, `calculators/` hold pure maths.
 - `app/calculators/` may import only the standard library and `app/core/enums.py`, so `pytest app/tests/unit` runs without installed packages.
-- Backend: `ruff check .` and `ruff format --check .` must pass. Frontend: `npm run typecheck` and `npm run lint` must pass.
+- Backend: `ruff check .` and `ruff format --check .` must pass. Frontend: `npm run typecheck`, `npm run lint` and `npm test` must pass.
 - All API routes live under `/api/v1`, and every error uses the single JSON envelope from `app/core/exceptions.py`.
