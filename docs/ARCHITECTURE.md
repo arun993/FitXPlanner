@@ -183,12 +183,15 @@ flowchart LR
 
 ### 6.3 Diet plan generation (Phase 6)
 
-1. **Filter foods**: diet class (vegan ⊂ vegetarian ⊂ eggetarian ⊂ non-vegetarian), no allergen overlap, not disliked, visible to the user.
-2. **Split calories across slots** by meals per day (for example, 5 meals: 25 / 10 / 30 / 10 / 25 %).
-3. **Choose a meal template per slot**, such as "Poha with peanuts + milk" or "Roti + dal + sabzi + curd". Choice is weighted by budget fit, protein density, user likes and variety. A template item that the user cannot eat is swapped for an allowed food with the same role.
-4. **Optimise portions**: minimise the weighted squared deviation from slot calories and daily protein, fat and carbs, plus a penalty for exceeding the budget. Each food's grams are bounded by realistic portion limits. The problem is a small convex one solved by projected gradient descent.
-5. **Round** to practical units (whole rotis and eggs, 5 to 10 g steps), then run a short repair pass to correct any drift.
-6. **Validate and explain**: totals, cost, and warnings such as "protein is 12 g short of target within ₹150".
+1. **Targets** come from the body analysis of the saved profile (calories, protein, carbohydrate, fat, fibre); the budget, diet type, allergies, likes and dislikes from the profile.
+2. **Split calories across meals** by meals per day: 3 meals 30 / 40 / 30 %, 4 meals 25 / 35 / 15 / 25 %, 5 meals 25 / 10 / 30 / 10 / 25 %.
+3. **Fill the templates.** 37 Indian meal templates (`app/data/meals/templates.py`) list catalog foods with portion limits for that meal. Each item takes the first food the user can eat (diet class, allergens, dislikes), with liked foods first; vegetables and fruit vary with the plan's seed; an optional item is dropped when nothing fits, so "Besan chilla" stays complete for a vegan without its curd.
+4. **Choose a template per meal** by seeded weighted sampling on a score: protein for the meal's share of the day, cost against the meal's share of the budget, calories the template cannot reach within its limits, liked foods, and a penalty for repeating a main food. The seed is stored, so a plan can be reproduced.
+5. **Size all portions together** (`app/calculators/diet.py`): minimise weighted squared relative deviations from the day's calories (weight 10), each meal's calories (1), protein (6 below, 1 above), fat (1), carbohydrate (0.5), fibre (0.3, below only) and cost (8, above the budget only), plus a small pull towards each template's usual portion. Projected gradient descent keeps every food within its limits.
+6. **Round** each food to its step (30 g of flour per roti, 50 g per egg, 25 g of rice or dal, 5 g of oil) and improve one step at a time while that lowers the objective. Sides that end at 0 g are left out.
+7. **Store** foods, grams and a snapshot of the targets. Nutrients, costs and warnings ("protein is 12 g below your target", "₹18 over your budget", "your profile has changed") are computed whenever the plan is read.
+
+Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved=true` for the followed plan), `GET /diet/history`, `GET /diet/{id}`, `PUT /diet/{id}` (name, foods and grams, saved, current), `DELETE /diet/{id}`. A new plan is a draft that replaces the previous draft; one saved plan is the current one.
 
 ### 6.4 Budget optimisation and replacement (Phase 7)
 

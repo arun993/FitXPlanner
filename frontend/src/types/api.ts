@@ -349,3 +349,100 @@ export interface FoodCalculation {
   total_cost_inr: number | null
   unpriced_food_ids: number[]
 }
+
+// --- Diet plans (backend/app/schemas/diet.py) ---------------------------------------------
+
+export type MealType = 'breakfast' | 'mid_morning_snack' | 'lunch' | 'evening_snack' | 'dinner'
+export type PlanStatus = 'draft' | 'saved'
+
+export interface PlanNutrients {
+  kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+  fibre_g: number
+}
+
+/** What a plan was generated for; profile edits later do not change it. */
+export interface PlanTargets extends PlanNutrients {
+  daily_budget_inr: number
+  diet_preference: DietPreference
+  fitness_goal: FitnessGoal
+}
+
+export interface PlanItem {
+  id: number
+  food: FoodSummary
+  quantity_g: number
+  nutrients: PlanNutrients
+  /** Estimated; null when the food has no price. */
+  cost_inr: number | null
+  cost_per_100g_inr: number | null
+  warnings: string[]
+}
+
+export interface PlanMeal {
+  id: number
+  meal_type: MealType
+  name: string
+  template_key: string | null
+  target_kcal: number
+  items: PlanItem[]
+  totals: PlanNutrients
+  cost_inr: number
+}
+
+export interface PlanWarning {
+  code: string
+  severity: 'info' | 'caution'
+  message: string
+}
+
+export interface DietPlan {
+  id: number
+  name: string
+  status: PlanStatus
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  generation_seed: number | null
+  targets: PlanTargets
+  meals: PlanMeal[]
+  totals: PlanNutrients
+  cost: {
+    is_estimate: true
+    total_inr: number
+    daily_budget_inr: number
+    basis: string
+    unpriced_food_ids: number[]
+  }
+  warnings: PlanWarning[]
+  targets_outdated: boolean
+}
+
+export interface DietPlanSummary {
+  id: number
+  name: string
+  status: PlanStatus
+  is_active: boolean
+  created_at: string
+  meal_count: number
+  totals: PlanNutrients
+  cost_inr: number
+  targets: PlanTargets
+}
+
+export interface DietPlanPage {
+  items: DietPlanSummary[]
+  total: number
+  limit: number
+  offset: number
+}
+
+/** PUT /diet/{id}: the whole plan as the user wants it. */
+export interface DietPlanUpdate {
+  name: string
+  status: PlanStatus
+  is_active: boolean
+  meals: { meal_type: MealType; items: { food_id: number; quantity_g: number }[] }[]
+}

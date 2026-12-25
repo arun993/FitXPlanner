@@ -8,3 +8,12 @@ export const FOODS_QUERY_KEY = ['foods'] as const
 export const FOOD_CATEGORIES_QUERY_KEY = ['food-categories'] as const
 /** Prefix of calculator results, which depend on the foods' values. */
 export const FOOD_CALCULATION_QUERY_KEY = ['food-calculation'] as const
+/** Prefix of every diet plan query (current, one plan, history). */
+export const DIET_QUERY_KEY = ['diet'] as const
+export const CURRENT_PLAN_QUERY_KEY = ['diet', 'current'] as const
+/** The saved plan the user follows (the dashboard). */
+export const FOLLOWED_PLAN_QUERY_KEY = ['diet', 'followed'] as const
+export function planQueryKey(id: number) {
+  return [...DIET_QUERY_KEY, 'plan', id] as const
+}
+export const PLAN_HISTORY_QUERY_KEY = ['diet', 'history'] as const

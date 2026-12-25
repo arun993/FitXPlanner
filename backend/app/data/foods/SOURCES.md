@@ -47,7 +47,7 @@ All values are per 100 g of edible portion. The conversions live in `build.py` a
 | Sugar | IFCT: free sugars. USDA: total sugars |
 | Sodium, calcium, iron (IFCT) | IFCT lists grams; mg = g × 1000 |
 | Local names | Hindi (`H.`) and English (`E.`) names from IFCT's local-name field become search aliases, with curated aliases such as "dahi" or "arhar" |
-| Serving sizes | From USDA household weights where the same kind of food exists there: 1 large egg 50 g, 1 tbsp oil 13.5 g, 1 tbsp ghee 12.8 g, 1 cup milk 244 g. Other foods use 100 g |
+| Serving sizes | From USDA household weights where the same kind of food exists there: 1 large egg 50 g, 1 tbsp oil 13.5 g, 1 tbsp ghee 12.8 g, 1 cup milk 244 g. Other foods use 100 g. Atta, jowar and bajra have a "roti" serving: the flour for one roti, 30 g, a FitPlanner portion (SR28 has no chapati record) stated in each food's note. A roti's nutrients are its flour's, since cooking only drives off the dough's water |
 
 ### Oils and fats
 

@@ -84,6 +84,16 @@ export const routes: RouteObject[] = [
                     ...lazyPage(() => import('@/pages/body-analysis/BodyAnalysisPage')),
                   },
                   { path: 'profile', ...lazyPage(() => import('@/pages/profile/ProfilePage')) },
+                  { path: 'diet', ...lazyPage(() => import('@/pages/diet/DietPlannerPage')) },
+                  // Under /diet, so the Diet Planner item stays highlighted.
+                  {
+                    path: 'diet/history',
+                    ...lazyPage(() => import('@/pages/diet/DietHistoryPage')),
+                  },
+                  {
+                    path: 'diet/plans/:planId',
+                    ...lazyPage(() => import('@/pages/diet/DietPlanPage')),
+                  },
                   {
                     path: 'calculator',
                     ...lazyPage(() => import('@/pages/calculator/CalculatorPage')),

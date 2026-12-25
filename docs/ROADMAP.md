@@ -6,15 +6,16 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 5 are verified (see the verification log). **Phase 6 (diet planner) is next.**
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 6 are verified (see the verification log). **Phase 7 (budget optimisation and replacement) is next.**
 
-What Phase 6 can build on:
+What Phase 7 can build on:
 
-- 525 system foods with `meal_role`, `diet_class`, allergens, serving sizes, `is_common` and 100 price estimates (`backend/app/data/foods/`, D42 to D49). The `portion_min_g`, `portion_max_g` and `portion_step_g` columns are still NULL: the optimiser needs role defaults or per-food limits (seed them in `catalog.py`, with the reason for each).
-- Cooked dishes are recipes (`kind = 'recipe'`), so plans can portion cooked rice and dal while groceries expand them to raw grams (`raw_ingredient_quantity` in `app/calculators/nutrition.py`).
-- Food likes and dislikes and allergies are saved on the profile; `food_calculator_service` and `food_service.cost_per_100g` give nutrients and costs for any food.
+- Plans store each meal's `template_key` (D58), so "replace this meal" can draw another template for the same slot and re-run `optimise_portions` for that meal only (`app/calculators/diet.py`).
+- Items carry the food's `meal_role`, so "replace this food" can search the same role among foods the user can eat (`diet_service.Eater.can_eat`) and scale the candidate to the original's protein (protein foods) or calories (others).
+- Costs already go through `food_service.cost_per_100g`; per-user prices (`user_food_prices`, table exists since Phase 1) should plug in there so the calculator, recipes and plans all use them.
+- Plans over budget already get an `over_budget` warning with the amount (D68); Phase 7 turns it into cheaper same-role swaps.
 
-Then: Indian meal templates by slot and diet type (from catalog foods only, so every number stays traceable), the bounded least-squares portion optimiser in `app/calculators/`, `POST /diet/generate`, `GET /diet/history`, `PUT /diet/{id}` with snapshots of the targets (D37), and the Diet Planner page.
+Then: protein-per-₹ and kcal-per-₹ ranking, `POST /diet/{id}/replace-meal`, item alternatives with a side-by-side comparison, per-user price overrides with their API and UI.
 
 To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click. `stack_up` also loads the food catalog.
 
@@ -27,7 +28,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 3 | Authentication (register/login/JWT), guest accounts, onboarding, profile management | ✅ 145 backend tests (96 integration tests also on PostgreSQL), 99 frontend tests, 10 end-to-end flows in Chromium against the real API |
 | 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | ✅ API, dashboard targets and a step-by-step analysis page; safety paths checked in Chromium |
 | 5 | Food database import, search, calorie calculator, custom foods, recipes | ✅ 525 foods from IFCT 2017 and USDA SR28 with sources; 251 backend tests (167 integration tests also on PostgreSQL), 138 frontend tests, 14 checks in Chromium |
-| 6 | Personalised diet plan generation (templates + portion optimiser) | ⬜ |
+| 6 | Personalised diet plan generation (templates + portion optimiser) | ✅ 37 Indian meal templates, portion optimiser, plan API and Diet Planner page; 386 backend tests (190 integration tests also on PostgreSQL), 157 frontend tests, 11 checks in Chromium |
 | 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ⬜ |
 | 8 | Food diary, progress tracker, charts | ⬜ |
 | 9 | Workout planner, exercise library, grocery planner | ⬜ |
@@ -111,9 +112,14 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 - [x] Food likes and dislikes picker in My Profile and onboarding
 
 ### Phase 6: Diet planner
-- [ ] Meal templates (Indian meals, by slot and diet type)
-- [ ] Portion optimiser (bounded least squares, rounding to practical portions)
-- [ ] `POST /diet/generate`, `GET /diet/history`, `PUT /diet/{id}`
+- [x] 37 Indian meal templates (12 breakfasts, 9 snacks, 16 lunches and dinners) in `app/data/meals/templates.py`: catalog foods with portion limits, substitutes (paneer, then tofu), varied vegetables and fruit, optional sides; 92 unit checks, including a choice for every meal for every diet type with and without milk, gluten or peanut allergies
+- [x] Portion optimiser (`app/calculators/diet.py`): weighted least squares on relative deviations, projected gradient descent within each portion's limits, rounding to practical steps, then a one-step local search; 20 unit tests
+- [x] Template choice weighted by protein, budget fit, reach, likes and variety, reproducible from a stored seed
+- [x] `POST /diet/generate`, `GET /diet/current`, `GET /diet/history`, `GET /diet/{id}`, `PUT /diet/{id}` (adjust grams, add or remove foods, rename, save, make current), `DELETE /diet/{id}`; per-user generation limit; data isolation tested on each
+- [x] Warnings for calories, protein, budget and fibre, foods that clash with allergies, diet or dislikes, and plans made for an older profile
+- [x] Diet Planner page with live totals while editing, history page, single-plan page, and today's meals on the dashboard
+- [x] Atta, jowar and bajra get a "roti" serving (the flour for one roti, 30 g), so plans say "flour for 3 rotis"
+- [x] Migration `72309427ae18`: `diet_plans.target_fibre_g`, `diet_meals.template_key`
 
 ### Phase 7: Budget optimisation and replacement
 - [ ] Protein-per-rupee and calorie-per-rupee ranking, cheaper same-role swaps
@@ -189,6 +195,14 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | 5 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 138 passed in 17 files; the calculator (18 kB), custom food (11 kB) and recipe (11 kB) pages are separate chunks; 0 vulnerabilities |
 | 5 | Chromium against the real API and PostgreSQL: Hindi-name search; rows add up to the total; grams recalculate; keyboard picking; custom food with the calorie check; recipe preview and save; delete with confirmation; likes and dislikes saved and reloaded; allergy warnings; a second account cannot find or open the first account's recipe; dark theme; phone width | ✅ 14 checks; only the expected `404` for the other account's recipe; no 5xx; no horizontal overflow at 390 px |
 | 5 | Problems found by the browser run | ✅ Fixed: (1) typing the calories before the macronutrients left a stale "= 0 kcal" error, because Zod 4 runs object rules even when a field failed and React Hook Form re-validates only the changed field (D55; the profile's target-weight rule had the same flaw); (2) deleting a food refetched a calculation that still named it, giving a `422`; (3) on phones the total came after "Your foods and recipes"; (4) "1/2 cup" servings read "1 1/2 cup"; (5) long computed-dish notes crowded each row and moved into Details |
+| 6 | `pytest app/tests/unit` with a Python that has no packages installed | ✅ 196 passed: 20 for the optimiser and template choice (limits and steps respected, targets met when reachable, budget moves grams to the cheaper food, unneeded sides dropped, protein shortfall costs more than excess, deterministic, seeds vary) and 92 template checks |
+| 6 | `pytest` (SQLite) / integration tests on PostgreSQL 16.16 | ✅ 386 / 190 passed: 23 diet API tests (targets met with foods the user eats, same seed same plan, vegan with soy, peanut and gluten allergies and a dislike, 3 meals a day, a meal with no possible template, rate limit, drafts replaced and history kept, outdated targets, grams adjusted and totals recalculated, one current plan, 7 validation cases, the saved-plan limit, flagged foods, a deleted custom food, isolation) |
+| 6 | Migration `72309427ae18` on PostgreSQL: upgrade, `alembic check`, downgrade, upgrade, `alembic check` | ✅ no drift |
+| 6 | Plan quality: the generator's calculators on the catalog data, seven runs over five profiles (vegetarian 1,980 and 3,000 kcal, vegan 2,400 kcal with a peanut allergy, non-vegetarian 2,600 kcal in three meals, eggetarian gluten-free 1,500 kcal) | ✅ calories within 3.5 % of the target; protein at or above the target except the eggetarian plan asking for 100 g on ₹100 (94 g, which the plan reports); costs ₹75 to ₹207, all within budgets of ₹100 to ₹250; 120 to 170 ms per plan |
+| 6 | `ruff`, `pyright` | ✅ clean |
+| 6 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 157 passed in 21 files; the planner pages are separate chunks (the plan editor 12 kB); 0 vulnerabilities |
+| 6 | Chromium against the real API and PostgreSQL: guest generates a plan; editing grams updates the day total at once; discard; save as current plan; add a food to a meal and reload; regenerate (asks first for an unsaved plan); history and a saved plan's page; dashboard meals; a profile change marks the plan outdated; a vegan plan within ₹120; another account cannot open the plan; phone width | ✅ 11 checks; only the expected `404`s ("no plan yet" for new guests, and the other account's plan); no 5xx; no horizontal overflow at 390 px |
+| 6 | Problems found by the browser run | ✅ Fixed: (1) oils and ghee were labelled "raw weight"; notes now say "dry weight" only for grains, pulses and nuts, "raw weight" only for vegetables, fruit, meat, fish and eggs, and "flour for 3 rotis" for roti flour; (2) on phones the day total came after all five meals and now comes first; (3) the dashboard showed a plan the user was only trying out and now shows the saved plan they follow (`GET /diet/current?saved=true`) |
 
 ## Environment blockers
 
@@ -280,3 +294,14 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D55 | Cross-field form rules skip when one of their inputs already failed (`crossFieldCheck`), and fields whose errors depend on other boxes are re-validated when those change (`useRecheck`) | Found in Chromium: Zod 4 runs object rules after field errors (an empty box reads as 0), and React Hook Form only re-validates the field being edited |
 | D56 | The calculator warns when a food contains one of the user's allergens or falls outside their diet; search results mark allergens | Brief §5: warnings for special dietary needs, shown where the food is chosen |
 | D57 | At most 200 active custom foods and recipes per account | Guest accounts are free to create; the cap keeps one script from filling the database |
+| D58 | **Plans are built from Indian meal templates** (`app/data/meals/templates.py`): each lists catalog foods with portion limits for that meal, never nutrient values. The first allowed food is used (paneer, then tofu), vegetables and fruit vary with the plan's seed, and optional sides (curd with lunch) are used only when needed | Plans look like meals people in India eat, every number stays traceable to IFCT 2017 or USDA SR28, and a vegan or allergic user still gets complete meals |
+| D59 | Portion limits live on template items; the `food_items.portion_*` columns stay unused | The same food needs different limits in different meals: 100 g of curd on the side, 300 g in curd rice |
+| D60 | The optimiser minimises weighted squared relative deviations: day calories 10, each meal's calories 1, protein 6 below and 1 above, fat 1, carbohydrate 0.5, fibre 0.3 below only, cost 8 above the budget only, and 0.05 for distance from the usual portion. Projected gradient descent with a fixed safe step, then rounding to each food's step and a one-step local search | Convex, deterministic and fast (about 150 ms). The weights put the day's calories first, then protein, then the budget, as the brief asks; meal shares are guides. Standard library only, so it is unit-tested without packages |
+| D61 | Templates are chosen per meal by a score (protein for the meal's share, cost over the meal's share of the budget, calories the template cannot reach, liked foods, a main food already used that day) through seeded weighted sampling. The seed is stored | "Generate a new plan" gives a different sensible day; the same seed and profile reproduce a plan exactly, which the tests use |
+| D62 | Roti flours (atta, jowar, bajra) get a "roti" serving of 30 g of flour, with a note that it is a FitPlanner portion | SR28 has no chapati record, so a cooked roti's moisture is not available from the imported tables. The flour's nutrients are the roti's (cooking drives off the dough's water), so no value is invented |
+| D63 | A generated plan is a draft that replaces the previous draft; saving makes it the current plan (one per user); at most 50 saved plans; 30 generations per 10 minutes per user | Trying plans does not clutter the history; the dashboard and the grocery planner (Phase 9) need one plan to follow; generation costs CPU |
+| D64 | Plans store foods, grams and a snapshot of the targets; nutrients, costs and warnings are computed when the plan is read, and `targets_outdated` reports a changed profile | Costs follow price changes (and Phase 7 overrides); the plan still says what it was made for. The diary will snapshot nutrients instead (D7), because it records what was eaten |
+| D65 | Users may edit a plan freely, including foods outside their diet or allergies; such foods are kept and flagged on the item | It is their plan, and a warning is more useful than a refusal. Generation itself never picks such foods |
+| D66 | The plan page edits on the page with live totals (per 100 g × grams, the API's formula) and saves with one `PUT`; warnings refresh from the server after saving | Instant feedback without a request per keystroke; one source for the warning rules |
+| D67 | `GET /diet/current` returns the unsaved plan first, else the current saved plan; with `?saved=true` only the saved plan the user follows; `404` when there is none | The planner shows the plan being worked on; the dashboard shows the plan being followed |
+| D68 | Plan warnings: calories more than 5 % off, protein more than 5 % short, cost more than 2 % over the budget, fibre more than 20 % short (information only) | Small misses from rounding to practical portions are normal; larger ones are reported with numbers and diet-aware suggestions |

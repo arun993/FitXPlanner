@@ -87,10 +87,12 @@ erDiagram
     diet_plans {
         int id PK
         int user_id FK
-        string status
+        string status "draft | saved"
         bool is_active "max 1 per user"
         decimal target_kcal
+        decimal target_fibre_g
         decimal daily_budget_inr
+        int generation_seed
     }
     food_diary {
         int id PK
@@ -180,8 +182,8 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 
 | Table | Purpose | Keys and constraints |
 |---|---|---|
-| **diet_plans** | One generated day plan with a snapshot of its targets | Index (`user_id`, `created_at`); **partial unique index** on `user_id` WHERE `is_active`; target and budget CHECKs |
-| **diet_meals** | One meal per slot | UNIQUE (`diet_plan_id`, `meal_type`) |
+| **diet_plans** | One generated day plan with a snapshot of its targets (calories, macros, fibre, budget, diet, goal) and the generator's seed; `status` draft or saved | Index (`user_id`, `created_at`); **partial unique index** on `user_id` WHERE `is_active`; target and budget CHECKs |
+| **diet_meals** | One meal per slot, with its share of the calories and the meal template it came from (`template_key`) | UNIQUE (`diet_plan_id`, `meal_type`) |
 | ➕ **diet_meal_items** | Food + grams in a meal | Index on `diet_meal_id`, `food_item_id`; 0 < quantity ≤ 2,000 g |
 | **food_diary** | Logged food with a nutrient snapshot | Index (`user_id`, `entry_date`); 0 < quantity ≤ 5,000 g; nutrients ≥ 0 |
 

@@ -137,6 +137,15 @@ C = Curated
 COOKED = PreparationState.COOKED
 PACKAGED = PreparationState.PACKAGED
 
+# Flours for roti and bhakri: a serving is the flour for one roti. Cooking on a tawa drives
+# off the dough's water, so the roti's nutrients are its flour's. 30 g is a FitPlanner
+# portion, not a published weight; the note tells users to weigh their own.
+ROTI_SERVING = ("roti", 30.0)
+ROTI_NOTE = (
+    "One roti serving is the flour for one roti: 30 g. Rotis vary, so weigh your flour "
+    "if you can. Ghee or oil on the roti is not included."
+)
+
 # Serving sizes come from USDA SR28 household weights (weight1/weight2 columns) where the
 # same kind of food exists there: 1 large egg 50 g, 1 tbsp oil 13.5 g, 1 cup milk 244 g.
 CURATED: dict[str, Curated] = {
@@ -146,14 +155,22 @@ CURATED: dict[str, Curated] = {
     "ifct:A013": C(aliases=("brown rice",)),
     "ifct:A011": C(aliases=("poha", "flattened rice", "beaten rice", "chivda")),
     "ifct:A012": C(aliases=("murmura", "puffed rice", "mamra")),
-    "ifct:A019": C(aliases=("atta", "whole wheat flour", "chapati flour", "roti flour")),
+    "ifct:A019": C(
+        aliases=("atta", "whole wheat flour", "chapati flour", "roti flour", "roti", "chapati"),
+        serving=ROTI_SERVING,
+        note=ROTI_NOTE,
+    ),
     "ifct:A018": C(aliases=("maida", "all purpose flour")),
     "ifct:A022": C(aliases=("suji", "sooji", "rava")),
     "ifct:A023": C(aliases=("seviyan", "semiya")),
     "ifct:A021": C(aliases=("dalia", "broken wheat")),
     "ifct:A010": C(aliases=("finger millet", "nachni", "mandua")),
-    "ifct:A005": C(aliases=("sorghum",)),
-    "ifct:A003": C(aliases=("pearl millet",)),
+    "ifct:A005": C(
+        aliases=("sorghum", "jowar roti", "bhakri"), serving=ROTI_SERVING, note=ROTI_NOTE
+    ),
+    "ifct:A003": C(
+        aliases=("pearl millet", "bajra roti", "bhakri"), serving=ROTI_SERVING, note=ROTI_NOTE
+    ),
     "ifct:A006": C(aliases=("corn", "makka")),
     "ifct:A004": C(aliases=("jau",)),
     # Pulses and legumes

@@ -62,6 +62,9 @@ class DietPlan(TimestampMixin, Base):
     target_protein_g: Mapped[float] = mapped_column(Numeric(5, 1, asdecimal=False))
     target_carbs_g: Mapped[float] = mapped_column(Numeric(5, 1, asdecimal=False))
     target_fat_g: Mapped[float] = mapped_column(Numeric(5, 1, asdecimal=False))
+    target_fibre_g: Mapped[float] = mapped_column(
+        Numeric(5, 1, asdecimal=False), default=0, server_default=text("0")
+    )
     daily_budget_inr: Mapped[float] = mapped_column(Numeric(8, 2, asdecimal=False))
     diet_preference: Mapped[DietPreference] = enum_column(DietPreference, "diet_preference")
     fitness_goal: Mapped[FitnessGoal] = enum_column(FitnessGoal, "fitness_goal")
@@ -84,6 +87,8 @@ class DietMeal(Base):
     diet_plan_id: Mapped[int] = mapped_column(ForeignKey("diet_plans.id", ondelete="CASCADE"))
     meal_type: Mapped[MealType] = enum_column(MealType, "meal_type")
     name: Mapped[str] = mapped_column(String(150))
+    # The meal template it was built from (app/data/meals/templates.py); NULL if none.
+    template_key: Mapped[str | None] = mapped_column(String(60))
     # This slot's share of the daily calorie target.
     target_kcal: Mapped[float] = mapped_column(Numeric(6, 1, asdecimal=False))
     position: Mapped[int] = mapped_column(default=0, server_default=text("0"))

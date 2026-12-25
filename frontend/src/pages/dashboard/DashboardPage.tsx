@@ -3,6 +3,7 @@ import { ArrowRight, BicepsFlexed, Flame, Scale, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { AdvisoryList } from '@/components/body/AdvisoryList'
+import { TodaysPlanCard } from '@/components/diet/TodaysPlanCard'
 import { MacroSplit } from '@/components/body/MacroSplit'
 import { Badge } from '@/components/ui/Badge'
 import { buttonVariants } from '@/components/ui/button-variants'
@@ -127,6 +128,8 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
+      <TodaysPlanCard />
+
       <section aria-labelledby="explore-heading" className="mt-10">
         <h2 id="explore-heading" className="text-lg font-semibold tracking-tight">
           Explore FitPlanner
@@ -151,7 +154,7 @@ export default function DashboardPage() {
                     />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{summary}</span>
-                  {phase > 5 && <Badge className="mt-3">Phase {phase}</Badge>}
+                  {phase > 6 && <Badge className="mt-3">Phase {phase}</Badge>}
                 </span>
               </Link>
             </li>
