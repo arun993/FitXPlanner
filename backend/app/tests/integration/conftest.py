@@ -1,7 +1,11 @@
 """Shared test fixtures.
 
-Unit and API tests run against an in-memory SQLite database built from the ORM metadata,
-so they need no database server. Migrations are verified separately against PostgreSQL.
+API and schema tests run against an in-memory SQLite database built from the ORM metadata,
+so they need no database server. To run the same tests against PostgreSQL, point
+TEST_DATABASE_URL at a disposable database whose name ends in "_test" (every table in it
+is dropped and recreated for each test):
+
+    TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/fitplanner_test pytest
 """
 
 import os
@@ -17,7 +21,7 @@ from collections.abc import Iterator  # noqa: E402
 import pytest  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import Engine, create_engine, event  # noqa: E402
+from sqlalchemy import Engine, create_engine, event, make_url  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
@@ -25,6 +29,8 @@ from app import models  # noqa: E402, F401  (registers all tables on Base.metada
 from app.database.base import Base  # noqa: E402
 from app.database.session import get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -34,8 +40,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.filterwarnings("error::sqlalchemy.exc.SAWarning"))
 
 
-@pytest.fixture
-def engine() -> Iterator[Engine]:
+def _sqlite_engine() -> Engine:
     engine = create_engine(
         "sqlite+pysqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -46,8 +51,26 @@ def engine() -> Iterator[Engine]:
     def _enable_foreign_keys(dbapi_connection, _record):  # type: ignore[no-untyped-def]
         dbapi_connection.execute("PRAGMA foreign_keys = ON")
 
+    return engine
+
+
+def _external_engine(url: str) -> Engine:
+    database = make_url(url).database or ""
+    if not database.endswith("_test"):
+        raise pytest.UsageError(
+            f"TEST_DATABASE_URL must name a disposable database ending in '_test' "
+            f"(got {database!r}): the test fixtures drop every table in it."
+        )
+    return create_engine(url)
+
+
+@pytest.fixture
+def engine() -> Iterator[Engine]:
+    engine = _external_engine(TEST_DATABASE_URL) if TEST_DATABASE_URL else _sqlite_engine()
+    Base.metadata.drop_all(engine)  # no-op on a fresh in-memory database
     Base.metadata.create_all(engine)
     yield engine
+    Base.metadata.drop_all(engine)
     engine.dispose()
 
 

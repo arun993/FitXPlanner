@@ -1,14 +1,16 @@
-# Runtime dependencies. Exact versions are pinned after the first successful install
-# (see docs/ROADMAP.md, Phase 1 verification).
-fastapi>=0.115,<1.0
-uvicorn[standard]>=0.32
-pydantic>=2.9,<3
-pydantic-settings>=2.6
-email-validator>=2.2
-SQLAlchemy>=2.0.36,<2.1
-alembic>=1.14
-psycopg[binary]>=3.2
-PyJWT>=2.10
-pwdlib[argon2]>=0.2.1
-httpx>=0.28
-python-multipart>=0.0.18
+# Runtime dependencies, pinned to the versions verified in Phase 1 (Python 3.11 and 3.12).
+# Upgrade deliberately: bump a pin, reinstall, run the full test suite and `alembic check`.
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+email-validator==2.4.0
+SQLAlchemy==2.0.59
+alembic==1.20.1
+psycopg[binary]==3.3.11
+PyJWT==2.15.1
+pwdlib[argon2]==0.4.2
+# HTTP client for the OpenAI-compatible AI provider and for Starlette's TestClient.
+# httpx2 is the Pydantic-maintained continuation of httpx (see ROADMAP decision D16).
+httpx2==2.18.2
+python-multipart==0.0.37

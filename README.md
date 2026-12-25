@@ -8,7 +8,7 @@ FitPlanner is a full-stack fitness and nutrition planner for Indian food habits 
 
 ## Status
 
-Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed and pending work. **Phase 1 (project setup and architecture)** is written. It has not yet been run end to end, because the build sandbox could not reach the package registries.
+Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed and pending work and the verification log. **Phase 1 (project setup and architecture)** is complete: dependencies are pinned, the initial migration is applied to PostgreSQL 16, and the test suite passes on SQLite and PostgreSQL.
 
 ## Tech stack
 
@@ -80,8 +80,6 @@ uvicorn app.main:app --reload
 
 The API runs at http://localhost:8000, with interactive docs at http://localhost:8000/api/docs.
 
-> **Phase 1 note:** the initial migration is generated during Phase 1 verification. If `backend/alembic/versions/` contains no migration yet, run `alembic revision --autogenerate -m "initial schema"` once before `alembic upgrade head`.
-
 ### 3. Frontend
 
 ```bash
@@ -98,6 +96,9 @@ Open http://localhost:5173. Vite forwards `/api` requests to the backend on port
 cd backend
 pytest app/tests/unit   # calculation engine; needs only Python and pytest
 pytest                  # everything, including API and schema tests (in-memory SQLite)
+# The same API and schema tests on PostgreSQL. Use a throwaway database whose name
+# ends in "_test": the fixtures drop and recreate every table in it.
+TEST_DATABASE_URL=postgresql+psycopg://fitplanner:<password>@localhost:5432/fitplanner_test pytest
 ruff check . && ruff format --check .
 
 cd ../frontend

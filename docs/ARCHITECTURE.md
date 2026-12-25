@@ -31,7 +31,7 @@ flowchart LR
     SPA -- "HTTPS, JSON, Bearer JWT" --> NGINX
     NGINX --> API
     API -- "SQLAlchemy 2.0 / psycopg 3" --> DB
-    API -- "httpx, server-side key only" --> LLM
+    API -- "httpx2, server-side key only" --> LLM
 ```
 
 In development, Vite serves the SPA on port 5173 and proxies `/api` to Uvicorn on port 8000, so the browser always talks to one origin.
@@ -179,7 +179,7 @@ Each request sends the model a system prompt with the scope and safety rules, a 
 | pydantic v2, pydantic-settings, email-validator | Validation, typed settings from the environment |
 | SQLAlchemy 2.0, alembic, psycopg[binary] 3 | ORM, migrations, PostgreSQL driver |
 | PyJWT, pwdlib[argon2] | JWT tokens, Argon2 password hashing |
-| httpx | OpenAI-compatible client; FastAPI test client |
+| httpx2 | OpenAI-compatible client; Starlette/FastAPI test client (the Pydantic-maintained continuation of httpx) |
 | python-multipart | OAuth2 password form for Swagger "Authorize" |
 | pytest, ruff (dev) | Tests, lint and formatting |
 
