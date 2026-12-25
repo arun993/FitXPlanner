@@ -4,6 +4,19 @@ This file is the running record of completed and pending work. It is updated at 
 
 Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
+## Next session: start here
+
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). The session that wrote it had no package access, so finish verifying Phase 1 before starting Phase 2:
+
+1. Confirm package access: `pip download fastapi --no-deps -d /tmp/x` and `npm view react version`.
+2. Backend: create a virtualenv in `backend/`, `pip install -r requirements-dev.txt`, then pin the resolved versions in `requirements.txt`.
+3. Run `pytest` (unit and integration tests) and fix any failures.
+4. Start PostgreSQL inside the sandbox (no Docker there), for example from a pip- or npm-distributed binary.
+5. Run `alembic revision --autogenerate -m "initial schema"`, review the generated file, then `alembic upgrade head` and `alembic check`.
+6. Frontend: `npm install` (commit `package-lock.json`), then `npm run typecheck`, `npm run lint` and `npm run build`.
+7. Start Uvicorn and Vite, open the System Status page and confirm that the API and database both report OK.
+8. Update the verification log below, commit, and push to `phase-1-foundation`.
+
 ## Phase overview
 
 | Phase | Scope | Status |
@@ -108,7 +121,7 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 | Date | Blocker | Impact | Resolution |
 |---|---|---|---|
 | Phase 1 | Sandbox network mode is "connections access only": PyPI and the npm registry return HTTP 403, and PostgreSQL/Docker are not installed | Dependencies cannot be installed, so the app cannot be started or tested here. Only syntax checks and linting ran. | Switch the Kiro Web sandbox network access to **Common dependencies** (Settings → Environments). PostgreSQL can then be run inside the sandbox from a pip/npm-distributed binary for verification. |
-| After the switch | The setting was changed to Common dependencies, but this session's sandbox still reports "connections access only"; the GitHub gateway answers "No user principal found" | Same as above | Continue in a new session (new sandboxes get the new setting). Carry the code over through a GitHub repo, or download `fitplanner-phase1.bundle` / `.zip` from the workspace root |
+| After the switch | The setting was changed to Common dependencies, but this session's sandbox still reports "connections access only"; the GitHub gateway answers "No user principal found" | Same as above | Code pushed to GitHub ([PR #1](https://github.com/arun993/FitXPlanner/pull/1), branch `phase-1-foundation`). Continue in a new session on that branch |
 
 ## Decision log
 

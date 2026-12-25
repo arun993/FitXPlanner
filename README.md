@@ -121,6 +121,7 @@ Secrets live only in `.env` files, which git ignores, and in the server environm
 
 ## Documentation
 
+- [Requirements](docs/REQUIREMENTS.md): the original project brief
 - [Architecture](docs/ARCHITECTURE.md): layers, request flow, security model, algorithms, dependencies, technical challenges
 - [Database design](docs/DATABASE.md): ER diagram, tables, constraints, indexes, data isolation
 - [Roadmap](docs/ROADMAP.md): phases, progress record, decision log
