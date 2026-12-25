@@ -75,9 +75,9 @@ sequenceDiagram
     participant DB as PostgreSQL
     UI->>R: POST /api/v1/diary {food_item_id, quantity_g, meal_type, entry_date}
     R->>R: Pydantic validation, JWT → current user
-    R->>S: add_entry(db, user_id, payload)
+    R->>S: add_entry(db, user, payload)
     S->>DB: load food (system food or owned by user)
-    S->>C: nutrients_for(food, quantity_g)
+    S->>C: amount_for(per_100g, quantity_g) for each nutrient
     C-->>S: kcal, protein, carbs, fat, fibre
     S->>DB: INSERT food_diary (with nutrient snapshot), COMMIT
     S-->>R: entry
@@ -202,7 +202,15 @@ Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved
 - **Replacing a food.** `GET /diet/{id}/items/{item}/alternatives` lists substitutes (the swap group, else everyday foods of the same role), cheapest first, each with its matched grams and change in calories, protein and cost; `POST …/replace` applies one.
 - **Replacing a meal.** `GET /diet/{id}/meals/{meal}/options` sizes the slot's other templates for the meal's calories and what the rest of the day leaves of the other targets and budget (at least the meal's own share), and returns the four that fit best; `POST /diet/{id}/replace-meal` applies the chosen one. Options are deterministic for a plan and meal, so the applied option is the one shown.
 
-### 6.5 AI assistant grounding (Phase 10)
+### 6.5 Food diary and progress (Phase 8)
+
+- **Diary entries** (`app/services/diary_service.py`) store the grams and a nutrient snapshot: the food's values per 100 g × grams when saved, so a later edit to a custom food leaves past days alone. Changing the grams works the snapshot out again from the food (D78). A day lists the profile's meals plus any other meal with entries, its totals, and what is left of the current targets from the body analysis. `POST /diary/copy-plan` logs one meal or the whole saved plan the user follows.
+- **Dates** are the user's local calendar dates sent by the client (`LocalDate`, from 1 January 2000 to tomorrow in UTC), so a late dinner is never moved to the next day by the server's clock (D80).
+- **Check-ins** (`app/services/progress_service.py`): one a day, weight required, measurements optional. The newest check-in is the current weight, so saving, changing or deleting it updates the profile's weight and body fat, and the targets follow (D77).
+- **Progress maths** (`app/calculators/progress.py`, standard library only). Goal completion is the share of the distance from the first check-in to the target weight covered so far, clamped to 0–100 %; a target within 0.5 kg of the start means keeping the weight, on target within 1 kg (D79). Weekly (Monday) and monthly summaries give the average weight, the change from the last check-in before the period, and the diary's average calories and protein over logged days (D83).
+- **Charts** use Recharts, loaded only by the diary and progress pages. Every chart's numbers are also on the page as text: captions, the 7-day buttons and the history list (D85).
+
+### 6.6 AI assistant grounding (Phase 10)
 
 Each request sends the model a system prompt with the scope and safety rules, a compact user context (profile, targets, today's intake, active plan summary), and a short list of relevant foods from the database with their real values and prices. That list comes from keyword matches plus the top protein-per-₹ foods for the user's diet type. The model is told to use only these numbers. Provider errors, timeouts and missing configuration become clear messages instead of crashes.
 

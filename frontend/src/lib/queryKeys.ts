@@ -20,3 +20,10 @@ export const PLAN_HISTORY_QUERY_KEY = ['diet', 'history'] as const
 /** Your prices; changing one changes every cost, so invalidate foods, plans and totals too. */
 export const PRICES_QUERY_KEY = ['prices'] as const
 export const BEST_VALUE_QUERY_KEY = ['foods', 'value'] as const
+/** Prefix of every diary query (a day, a range of days). */
+export const DIARY_QUERY_KEY = ['diary'] as const
+export function diaryDayQueryKey(date: string) {
+  return [...DIARY_QUERY_KEY, 'day', date] as const
+}
+/** Prefix of progress queries (history, summary). The summary also uses the diary. */
+export const PROGRESS_QUERY_KEY = ['progress'] as const

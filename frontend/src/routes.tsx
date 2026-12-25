@@ -20,7 +20,7 @@ function lazyPage(load: () => Promise<{ default: ComponentType }>): Pick<RouteOb
 }
 
 /** Sections whose pages are built in later phases; each shows its planned features for now. */
-const PLANNED: SectionId[] = ['diet', 'diary', 'workouts', 'progress', 'grocery', 'assistant']
+const PLANNED: SectionId[] = ['workouts', 'grocery', 'assistant']
 
 const plannedRoutes: RouteObject[] = PLANNED.map((id) => {
   const section = getSection(id)
@@ -111,6 +111,11 @@ export const routes: RouteObject[] = [
                     path,
                     ...lazyPage(() => import('@/pages/calculator/RecipePage')),
                   })),
+                  { path: 'diary', ...lazyPage(() => import('@/pages/diary/DiaryPage')) },
+                  {
+                    path: 'progress',
+                    ...lazyPage(() => import('@/pages/progress/ProgressPage')),
+                  },
                   ...plannedRoutes,
                   { path: 'settings', ...lazyPage(() => import('@/pages/settings/SettingsPage')) },
                 ],

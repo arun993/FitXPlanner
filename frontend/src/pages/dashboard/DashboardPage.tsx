@@ -3,8 +3,10 @@ import { ArrowRight, BicepsFlexed, Flame, Scale, Wallet } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { AdvisoryList } from '@/components/body/AdvisoryList'
+import { TodayIntakeCard } from '@/components/diary/TodayIntakeCard'
 import { TodaysPlanCard } from '@/components/diet/TodaysPlanCard'
 import { MacroSplit } from '@/components/body/MacroSplit'
+import { GoalSnapshotCard } from '@/components/progress/GoalSnapshotCard'
 import { Badge } from '@/components/ui/Badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
@@ -128,6 +130,11 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <TodayIntakeCard />
+        <GoalSnapshotCard />
+      </div>
+
       <TodaysPlanCard />
 
       <section aria-labelledby="explore-heading" className="mt-10">
@@ -154,7 +161,7 @@ export default function DashboardPage() {
                     />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{summary}</span>
-                  {phase > 6 && <Badge className="mt-3">Phase {phase}</Badge>}
+                  {phase > 8 && <Badge className="mt-3">Phase {phase}</Badge>}
                 </span>
               </Link>
             </li>

@@ -185,7 +185,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 | **diet_plans** | One generated day plan with a snapshot of its targets (calories, macros, fibre, budget, diet, goal) and the generator's seed; `status` draft or saved | Index (`user_id`, `created_at`); **partial unique index** on `user_id` WHERE `is_active`; target and budget CHECKs |
 | **diet_meals** | One meal per slot, with its share of the calories and the meal template it came from (`template_key`) | UNIQUE (`diet_plan_id`, `meal_type`) |
 | ➕ **diet_meal_items** | Food + grams in a meal | Index on `diet_meal_id`, `food_item_id`; 0 < quantity ≤ 2,000 g |
-| **food_diary** | Logged food with a nutrient snapshot | Index (`user_id`, `entry_date`); 0 < quantity ≤ 5,000 g; nutrients ≥ 0 |
+| **food_diary** | Logged food with a nutrient snapshot | Index (`user_id`, `entry_date`); 0 < quantity ≤ 5,000 g; nutrients ≥ 0. `entry_date` is the user's local date. The API keeps 100 entries a day and 20,000 per user |
 
 ### Training and progress
 
@@ -196,7 +196,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 | ➕ **workout_plan_days** | Day N of a plan | UNIQUE (`workout_plan_id`, `day_number`); day 1–7 |
 | ➕ **workout_plan_exercises** | Sets, reps and rest for an exercise on a day | sets 1–10; 1 ≤ reps_min ≤ reps_max ≤ 300; rest 0–600 s |
 | **workout_sessions** | Completed workouts | Index (`user_id`, `session_date`); UNIQUE (`user_id`, `plan_day_id`, `session_date`) prevents double completion |
-| **progress_records** | Weight and measurements | UNIQUE (`user_id`, `recorded_on`): one check-in per day; range CHECKs on every measurement |
+| **progress_records** | Weight and measurements | UNIQUE (`user_id`, `recorded_on`): one check-in per day; range CHECKs on every measurement. The newest record's weight is copied to `user_profiles.current_weight_kg` (D77) |
 
 ### Grocery and assistant
 

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import auth, calculator, diet, foods, health, prices, profile
+from app.api.v1 import auth, calculator, diary, diet, foods, health, prices, profile, progress
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -12,3 +12,5 @@ api_router.include_router(calculator.router)
 api_router.include_router(foods.router)
 api_router.include_router(diet.router)
 api_router.include_router(prices.router)
+api_router.include_router(diary.router)
+api_router.include_router(progress.router)

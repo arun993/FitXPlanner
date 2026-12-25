@@ -524,3 +524,143 @@ export interface UserPrice {
   } | null
   updated_at: string
 }
+
+// --- Food diary (backend/app/schemas/diary.py) -------------------------------------------
+
+/** A calendar date, "2026-12-25": the user's local date, never converted to UTC. */
+export type LocalDate = string
+
+export interface DiaryEntry {
+  id: number
+  entry_date: LocalDate
+  meal_type: MealType
+  food: FoodSummary
+  quantity_g: number
+  /** Worked out from the food's values when the entry was saved. */
+  nutrients: PlanNutrients
+  warnings: string[]
+  created_at: string
+  updated_at: string
+}
+
+/** Current targets from the body analysis; past days are compared with them too. */
+export type DiaryTargets = PlanNutrients
+
+export interface DiaryMeal {
+  meal_type: MealType
+  totals: PlanNutrients
+  entries: DiaryEntry[]
+}
+
+/** GET /diary?date= */
+export interface DiaryDay {
+  date: LocalDate
+  targets: DiaryTargets | null
+  totals: PlanNutrients
+  /** Negative when over the target. */
+  remaining_kcal: number | null
+  meals: DiaryMeal[]
+  entry_count: number
+}
+
+export interface DiaryEntryCreate {
+  entry_date: LocalDate
+  meal_type: MealType
+  food_id: number
+  quantity_g: number
+}
+
+export interface DiaryEntryUpdate {
+  meal_type: MealType
+  quantity_g: number
+}
+
+/** POST /diary/copy-plan */
+export interface CopyPlanResult {
+  added: number
+  day: DiaryDay
+}
+
+export interface DiaryDayTotal {
+  date: LocalDate
+  totals: PlanNutrients
+  entry_count: number
+}
+
+/** GET /diary/summary?start=&end= (at most 92 days) */
+export interface DiarySummary {
+  start: LocalDate
+  end: LocalDate
+  targets: DiaryTargets | null
+  days: DiaryDayTotal[]
+  logged_days: number
+  averages: PlanNutrients | null
+}
+
+// --- Progress (backend/app/schemas/progress.py) ------------------------------------------
+
+export interface ProgressInput {
+  recorded_on: LocalDate
+  weight_kg: number
+  waist_cm: number | null
+  chest_cm: number | null
+  arm_cm: number | null
+  hip_cm: number | null
+  body_fat_pct: number | null
+  notes: string | null
+}
+
+export interface ProgressRecord extends ProgressInput {
+  id: number
+  created_at: string
+  updated_at: string
+}
+
+/** POST /progress and PUT /progress/{id}. */
+export interface SavedProgressRecord extends ProgressRecord {
+  /** The newest check-in changed the profile's weight or body fat, and so the targets. */
+  profile_updated: boolean
+}
+
+/** GET /progress/history: oldest first. */
+export interface ProgressHistory {
+  items: ProgressRecord[]
+  total: number
+}
+
+export interface GoalProgress {
+  direction: 'lose' | 'gain' | 'maintain'
+  start_date: LocalDate
+  start_weight_kg: number
+  current_date: LocalDate
+  current_weight_kg: number
+  target_weight_kg: number
+  change_kg: number
+  /** Target minus current; 0 once reached. */
+  remaining_kg: number
+  /** Null when the goal is to keep the weight. */
+  completion_pct: number | null
+  reached: boolean
+}
+
+export interface PeriodSummary {
+  start: LocalDate
+  /** Today for the current period. */
+  end: LocalDate
+  check_ins: number
+  average_weight_kg: number | null
+  /** The period's last check-in minus the last one before the period. */
+  weight_change_kg: number | null
+  logged_days: number
+  average_kcal: number | null
+  average_protein_g: number | null
+}
+
+/** GET /progress/summary?today= */
+export interface ProgressSummary {
+  goal: GoalProgress | null
+  target_kcal: number | null
+  /** Newest first; weeks start on Monday. */
+  weeks: PeriodSummary[]
+  months: PeriodSummary[]
+}
