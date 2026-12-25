@@ -179,3 +179,173 @@ export interface BodyAnalysis {
   advisories: Advisory[]
   references: string[]
 }
+
+// --- Foods and the calorie calculator (backend/app/schemas/food.py) --------------------
+
+export type FoodKind = 'base' | 'custom' | 'recipe'
+export type PreparationState = 'raw' | 'cooked' | 'packaged'
+export type MealRole =
+  | 'staple'
+  | 'protein'
+  | 'dairy'
+  | 'vegetable'
+  | 'fruit'
+  | 'fat'
+  | 'mixed_dish'
+  | 'beverage'
+  | 'other'
+
+export interface FoodCategory {
+  id: number
+  slug: string
+  name: string
+  description: string | null
+}
+
+export type CategoryRef = Omit<FoodCategory, 'description'>
+
+/** Per 100 g of edible portion; optional values are null when the source does not list them. */
+export interface NutrientsPer100g {
+  kcal: number
+  protein_g: number
+  carbs_g: number
+  fat_g: number
+  fibre_g: number
+  sugar_g: number | null
+  sodium_mg: number | null
+  calcium_mg: number | null
+  iron_mg: number | null
+}
+
+/** Absolute amounts for a quantity of food. */
+export type NutrientAmounts = NutrientsPer100g
+
+/** An estimated cost from editable prices, never a market price. */
+export interface CostEstimate {
+  is_estimate: true
+  basis: string
+  per_100g_inr: number
+  per_serving_inr: number
+  /** The stored price, e.g. ₹70 buys 1030 g ("1 litre"); null for dishes. */
+  price_inr: number | null
+  price_quantity_g: number | null
+  price_unit_label: string | null
+}
+
+export interface FoodSummary {
+  id: number
+  name: string
+  category: CategoryRef
+  kind: FoodKind
+  diet_class: DietPreference
+  preparation: PreparationState
+  meal_role: MealRole
+  serving_unit: string
+  serving_size_g: number
+  per_100g: NutrientsPer100g
+  allergens: Allergen[]
+  source: string
+  is_common: boolean
+  /** Your own custom food or recipe. */
+  is_own: boolean
+}
+
+export interface RecipeIngredient {
+  food_id: number
+  name: string
+  quantity_g: number
+}
+
+export interface FoodDetail extends FoodSummary {
+  aliases: string[]
+  source_ref: string | null
+  notes: string | null
+  cost: CostEstimate | null
+  recipe: {
+    total_yield_g: number
+    servings: number
+    instructions: string | null
+    ingredients: RecipeIngredient[]
+  } | null
+}
+
+export interface FoodPage {
+  items: FoodSummary[]
+  total: number
+  limit: number
+  offset: number
+}
+
+export interface FoodSearchParams {
+  q?: string
+  category?: string
+  diet?: DietPreference
+  kind?: FoodKind
+  mine?: boolean
+  limit?: number
+  offset?: number
+}
+
+/** POST /foods/custom and PUT /foods/custom/{id}. Values per 100 g. */
+export interface CustomFoodInput {
+  name: string
+  category_slug: string
+  diet_class: DietPreference
+  preparation: PreparationState
+  meal_role: MealRole
+  serving_unit: string
+  serving_size_g: number
+  per_100g: {
+    protein_g: number
+    carbs_g: number
+    fat_g: number
+    fibre_g: number
+    sugar_g: number | null
+    sodium_mg: number | null
+    calcium_mg: number | null
+    iron_mg: number | null
+    kcal: number
+  }
+  allergens: Allergen[]
+  price_inr: number | null
+  price_quantity_g: number | null
+  price_unit_label: string | null
+  source_ref: string | null
+  notes: string | null
+}
+
+/** POST /foods/recipes and PUT /foods/recipes/{id}. Nutrition is computed by the server. */
+export interface RecipeInput {
+  name: string
+  category_slug: string
+  meal_role: MealRole
+  ingredients: { food_id: number; quantity_g: number }[]
+  total_yield_g: number
+  servings: number
+  instructions: string | null
+}
+
+/** One food for the calculator: grams or servings, not both. */
+export type FoodQuantity =
+  | { food_id: number; quantity_g: number; servings?: never }
+  | { food_id: number; servings: number; quantity_g?: never }
+
+export interface CalculatedFood {
+  food: FoodSummary
+  source_ref: string | null
+  notes: string | null
+  quantity_g: number
+  servings: number
+  nutrients: NutrientAmounts
+  cost: { is_estimate: true; inr: number; basis: string } | null
+}
+
+/** POST /calculator/food */
+export interface FoodCalculation {
+  items: CalculatedFood[]
+  total: NutrientAmounts
+  /** Optional nutrients some foods do not list; their totals add up only the foods that do. */
+  incomplete_nutrients: ('sugar_g' | 'sodium_mg' | 'calcium_mg' | 'iron_mg')[]
+  total_cost_inr: number | null
+  unpriced_food_ids: number[]
+}

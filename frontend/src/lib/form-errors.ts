@@ -12,10 +12,15 @@ export function applyApiErrors<T extends FieldValues>(
   error: unknown,
   setError: UseFormSetError<T>,
   fields: readonly Path<T>[],
+  /** Form field for an API field when the names differ ("per_100g.kcal" -> "kcal"). */
+  toFormField: (apiField: string) => string = (apiField) => apiField,
 ): string | null {
   if (!(error instanceof ApiError)) return FALLBACK_MESSAGE
 
-  const fieldErrors = error.fieldErrors
+  const fieldErrors: Record<string, string> = {}
+  for (const [apiField, message] of Object.entries(error.fieldErrors)) {
+    fieldErrors[toFormField(apiField)] = message
+  }
   let shown = 0
   for (const field of fields) {
     const message = fieldErrors[field]

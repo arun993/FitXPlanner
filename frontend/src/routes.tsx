@@ -20,15 +20,7 @@ function lazyPage(load: () => Promise<{ default: ComponentType }>): Pick<RouteOb
 }
 
 /** Sections whose pages are built in later phases; each shows its planned features for now. */
-const PLANNED: SectionId[] = [
-  'diet',
-  'calculator',
-  'diary',
-  'workouts',
-  'progress',
-  'grocery',
-  'assistant',
-]
+const PLANNED: SectionId[] = ['diet', 'diary', 'workouts', 'progress', 'grocery', 'assistant']
 
 const plannedRoutes: RouteObject[] = PLANNED.map((id) => {
   const section = getSection(id)
@@ -92,6 +84,19 @@ export const routes: RouteObject[] = [
                     ...lazyPage(() => import('@/pages/body-analysis/BodyAnalysisPage')),
                   },
                   { path: 'profile', ...lazyPage(() => import('@/pages/profile/ProfilePage')) },
+                  {
+                    path: 'calculator',
+                    ...lazyPage(() => import('@/pages/calculator/CalculatorPage')),
+                  },
+                  // Under /calculator, so the Calorie Calculator item stays highlighted.
+                  ...['calculator/foods/new', 'calculator/foods/:foodId/edit'].map((path) => ({
+                    path,
+                    ...lazyPage(() => import('@/pages/calculator/CustomFoodPage')),
+                  })),
+                  ...['calculator/recipes/new', 'calculator/recipes/:foodId/edit'].map((path) => ({
+                    path,
+                    ...lazyPage(() => import('@/pages/calculator/RecipePage')),
+                  })),
                   ...plannedRoutes,
                   { path: 'settings', ...lazyPage(() => import('@/pages/settings/SettingsPage')) },
                 ],

@@ -6,19 +6,17 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 4 are verified (see the verification log). **Phase 5 (food database and calorie calculator) is next.**
+The work is on branch `phase-1-foundation` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phases 1 to 5 are verified (see the verification log). **Phase 6 (diet planner) is next.**
 
-**Decide the data source before writing code.** The steering rules allow only published composition tables (IFCT 2017, USDA FoodData Central) with a source code per row, never values from memory or an LLM. In this sandbox:
+What Phase 6 can build on:
 
-| Source | Status here | Notes |
-|---|---|---|
-| USDA FoodData Central (CSV downloads or API) | ❌ `fdc.nal.usda.gov` and `api.nal.usda.gov` are not reachable in "Common dependencies" network mode | Public domain (CC0). Needs open network access, or the user uploads the CSV files into the repo |
-| `ifct2017` on npm (IFCT 2017 values) | ✅ reachable | Licensed **AGPL-3.0-or-later**: copyleft. Ask the user before depending on it |
-| IFCT 2017 book (ICMR-NIN) | — | The primary source for Indian foods. Values would have to come from a file the user provides, with food codes |
+- 525 system foods with `meal_role`, `diet_class`, allergens, serving sizes, `is_common` and 100 price estimates (`backend/app/data/foods/`, D42 to D49). The `portion_min_g`, `portion_max_g` and `portion_step_g` columns are still NULL: the optimiser needs role defaults or per-food limits (seed them in `catalog.py`, with the reason for each).
+- Cooked dishes are recipes (`kind = 'recipe'`), so plans can portion cooked rice and dal while groceries expand them to raw grams (`raw_ingredient_quantity` in `app/calculators/nutrition.py`).
+- Food likes and dislikes and allergies are saved on the profile; `food_calculator_service` and `food_service.cost_per_100g` give nutrients and costs for any food.
 
-Then: import with `source` and `source_ref` per row, cooked dishes as recipes of raw ingredients (`app/calculators/nutrition.py` already has the maths), `GET /foods`, `GET /foods/{id}`, `POST /foods/custom`, `POST /calculator/food`, the Calorie Calculator page, and the food likes/dislikes picker in My Profile (the API accepts them since Phase 3).
+Then: Indian meal templates by slot and diet type (from catalog foods only, so every number stays traceable), the bounded least-squares portion optimiser in `app/calculators/`, `POST /diet/generate`, `GET /diet/history`, `PUT /diet/{id}` with snapshots of the targets (D37), and the Diet Planner page.
 
-To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click.
+To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click. `stack_up` also loads the food catalog.
 
 ## Phase overview
 
@@ -28,7 +26,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 2 | UI design system, app shell, sidebar, theming, page layouts | ✅ 81 frontend tests; 17 screens checked in Chromium, light and dark, desktop and phone |
 | 3 | Authentication (register/login/JWT), guest accounts, onboarding, profile management | ✅ 145 backend tests (96 integration tests also on PostgreSQL), 99 frontend tests, 10 end-to-end flows in Chromium against the real API |
 | 4 | Body analysis engine (BMI, BMR, TDEE, calorie target, macros, safety warnings) | ✅ API, dashboard targets and a step-by-step analysis page; safety paths checked in Chromium |
-| 5 | Food database import, search, calorie calculator, custom foods, recipes | 🟡 Nutrition and recipe maths with 13 unit tests done; data import and API pending |
+| 5 | Food database import, search, calorie calculator, custom foods, recipes | ✅ 525 foods from IFCT 2017 and USDA SR28 with sources; 251 backend tests (167 integration tests also on PostgreSQL), 138 frontend tests, 14 checks in Chromium |
 | 6 | Personalised diet plan generation (templates + portion optimiser) | ⬜ |
 | 7 | Budget optimiser, food/meal replacement, option comparison, price overrides | ⬜ |
 | 8 | Food diary, progress tracker, charts | ⬜ |
@@ -72,7 +70,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 - [x] Four-step onboarding form, editable profile page, guest banner and upgrade dialog
 - [x] Settings: change password (other devices signed out), sign out on every device; for guests, create account or leave
 - [x] Migration `0265da95861f` (guest accounts), cleanup command `python -m app.database.cleanup_guests`
-- [ ] Preferred and disliked foods picker in the UI: moves to Phase 5, when the food database exists (the API already accepts them)
+- [x] Preferred and disliked foods picker in the UI: built in Phase 5, once the food database existed (the API accepted them from Phase 3)
 
 #### Auth and profile API
 
@@ -103,10 +101,14 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 - [x] Targets refresh as soon as the profile is saved (the analysis query is invalidated)
 
 ### Phase 5: Food database and calculator
-- [x] Nutrition, cost, recipe-yield and raw-ingredient maths (`app/calculators/nutrition.py`, 13 tests)
-- [ ] Import nutrient data from published tables (IFCT 2017 / USDA FoodData Central) with per-row source codes
-- [ ] Cooked dishes computed from raw-ingredient recipes with yield factors
-- [ ] `GET /foods`, `GET /foods/{id}`, `POST /foods/custom`, `POST /calculator/food`, recipes CRUD
+- [x] Nutrition, cost, recipe-yield and raw-ingredient maths (`app/calculators/nutrition.py`, 17 tests), plus the custom-food energy check and the diet class of a dish
+- [x] Import from published tables with a source and source code per row: 501 IFCT 2017 foods and 15 USDA SR28 foods (`scripts/extract_food_tables.py` → `app/data/foods/*.csv`, rules in `catalog.py` and `build.py`, 26 unit tests). Citations, licences, exclusions and conversions in `backend/app/data/foods/SOURCES.md`
+- [x] Cooked dishes computed from raw foods: 9 dishes (rice, brown rice, four dals and pulses, rajma, soya bean, oats porridge) with cooked weights from dry-matter conservation
+- [x] Idempotent seed `python -m app.database.seed_foods`, run by the Docker image on every start; migration `107b05e8d1b7` (food `notes`, `is_common`, name unique among a user's active foods)
+- [x] `GET /foods` (search over names and Hindi/regional aliases, filters, paging), `GET /foods/categories`, `GET /foods/{id}`, `POST/PUT/DELETE /foods/custom`, `POST/PUT/DELETE /foods/recipes`, `POST /calculator/food`; data isolation tested on each
+- [x] Calorie Calculator page: search with keyboard support, grams or servings, totals with energy split and every stored nutrient, source per food, estimated cost, allergy and diet warnings
+- [x] Custom food form (label values per 100 g, calorie check) and recipe builder (ingredients, cooked weight, servings, live preview)
+- [x] Food likes and dislikes picker in My Profile and onboarding
 
 ### Phase 6: Diet planner
 - [ ] Meal templates (Indian meals, by slot and diet type)
@@ -177,6 +179,16 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | 4 | Problems found by the browser run | ✅ Fixed: the "≈" in the calorie-target formula is missing from the monospace fonts, so it rendered as a gap. The formula now says "rounded to the nearest 10 =". The weekly rate now shows two decimals, so 0.45 kg is no longer rounded up to 0.5 |
 | 4 | Test suite stability | ✅ Fixed a flaky route test: the page title is set in an effect, so the test now waits for it, and the title resets between tests. 6 consecutive full runs passed |
 | 5 | `pytest app/tests/unit` (nutrition and recipe maths) | ✅ 13 passed |
+| 5 | Data extract: tarballs checked against the npm sha512, then extracted twice | ✅ byte-identical CSV files; a tarball with a different hash is refused |
+| 5 | `pytest app/tests/unit` with a Python that has no packages installed | ✅ 84 passed: 26 catalog rules (unit conversion, local names, energy check, exclusions, published values carried through, yields, allergens, unique names and slugs) and 17 nutrition tests |
+| 5 | `pytest` (SQLite) / integration tests on PostgreSQL 16.16 | ✅ 251 / 167 passed: 47 food API tests (search, wildcards, filters, details and costs, custom food validation, name conflicts, the own-food limit, recipes, cycles, recomputation, calculator) including data isolation for every route, 5 seed tests and the partial unique index |
+| 5 | Migration `107b05e8d1b7` on PostgreSQL: upgrade, `alembic check`, downgrade, upgrade | ✅ no drift; the downgrade renames deleted foods whose names collide before restoring UNIQUE (`owner_id`, `name`) |
+| 5 | Seed on PostgreSQL: empty database, then again | ✅ 525 created in about 1.3 s, then 0 created, 0 updated, 525 unchanged |
+| 5 | Bug found while testing the seed | ✅ Fixed: a second run reported 465 foods "updated" because values were compared before rounding to each column's scale (for example sodium in mg with 2 decimals against `NUMERIC(7,1)`) |
+| 5 | `ruff`, `pyright` | ✅ clean |
+| 5 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 138 passed in 17 files; the calculator (18 kB), custom food (11 kB) and recipe (11 kB) pages are separate chunks; 0 vulnerabilities |
+| 5 | Chromium against the real API and PostgreSQL: Hindi-name search; rows add up to the total; grams recalculate; keyboard picking; custom food with the calorie check; recipe preview and save; delete with confirmation; likes and dislikes saved and reloaded; allergy warnings; a second account cannot find or open the first account's recipe; dark theme; phone width | ✅ 14 checks; only the expected `404` for the other account's recipe; no 5xx; no horizontal overflow at 390 px |
+| 5 | Problems found by the browser run | ✅ Fixed: (1) typing the calories before the macronutrients left a stale "= 0 kcal" error, because Zod 4 runs object rules even when a field failed and React Hook Form re-validates only the changed field (D55; the profile's target-weight rule had the same flaw); (2) deleting a food refetched a calculation that still named it, giving a `422`; (3) on phones the total came after "Your foods and recipes"; (4) "1/2 cup" servings read "1 1/2 cup"; (5) long computed-dish notes crowded each row and moved into Details |
 
 ## Environment blockers
 
@@ -184,6 +196,7 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 |---|---|---|---|
 | Phase 1 | Sandbox network mode is "connections access only": PyPI and the npm registry return HTTP 403, and PostgreSQL/Docker are not installed | Dependencies cannot be installed, so the app cannot be started or tested here. Only syntax checks and linting ran. | Switch the Kiro Web sandbox network access to **Common dependencies** (Settings → Environments). PostgreSQL can then be run inside the sandbox from a pip/npm-distributed binary for verification. |
 | After the switch | The setting was changed to Common dependencies, but this session's sandbox still reports "connections access only"; the GitHub gateway answers "No user principal found" | Same as above | Code pushed to GitHub ([PR #1](https://github.com/arun993/FitXPlanner/pull/1), branch `phase-1-foundation`). Continue in a new session on that branch |
+| Phase 5 | USDA FoodData Central (`fdc.nal.usda.gov`, `api.nal.usda.gov`) is not reachable; the `ifct2017` packages became AGPL-3.0 | No direct FDC download; AGPL would bind the deployed server | ✅ Resolved without either: IFCT 2017 from the last MIT release of `@ifct2017/compositions` (2.0.9) and USDA SR28 from the MIT `fda-nutrient-database` package (D42) |
 | Phase 1 verification | Network mode is now Common dependencies, so PyPI and npm work. Docker is still unavailable, `/usr` is read-only, PostgreSQL refuses to run as root, and background processes end when each sandbox command ends | Servers must be started inside the same command that tests them | ✅ Resolved with the recipe below |
 
 ### Sandbox recipe: PostgreSQL without Docker
@@ -251,3 +264,19 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D39 | Dietary advisories (vegan B12, calcium without dairy, allergy labels) are part of the engine | Brief §5 asks for warnings for special dietary needs. They are notes only and do not change any number (a unit test checks this) |
 | D40 | "Important" advisories (under 18, pregnancy, medical condition, no deficit at an underweight BMI) also appear on the dashboard; the rest stay on the analysis page | Safety notes must be seen where the numbers are first shown, without cluttering the dashboard with caveats |
 | D41 | Formulas use words and widely available symbols (no "≈"); the weekly rate shows two decimals | The "≈" is missing from common monospace fonts; one decimal overstated a 0.45 kg weekly loss as 0.5 kg |
+| D42 | **Food data** (the user did not pick a source, so the recommended option was used): IFCT 2017 from `@ifct2017/compositions@2.0.9` and USDA SR28 from `fda-nutrient-database@1.0.2`, both MIT; USDA data is public domain | FoodData Central is unreachable here. The `ifct2017` packages moved to AGPL-3.0 on 18 April 2025, which would oblige publishing the source of any deployed server; 2.0.9 is the last MIT release with the same IFCT values. SR28 holds the values FoodData Central now lists as "SR Legacy". USDA fills IFCT gaps (curd, toned milk, oats, whey, soya chunks, tofu, breads) |
+| D43 | The extracts are committed as CSV, and the extract script checks each tarball against the npm sha512 | Seeding needs no network in development or Docker, and anyone can reproduce the files exactly |
+| D44 | IFCT rows are left out when the published energy and the row's own macronutrients disagree by over 25 % and 100 kJ (9 rows), and for toddy, areca nut and numbered cultivars; oils, listed with no energy, get 37 kJ per gram of fat with a note | One of two conflicting published values must be wrong, so neither is shown. Alcohol and a carcinogen are not planning foods. Cultivar rows would bury the "all varieties" rows in search |
+| D45 | Cooked dishes conserve dry matter: raw moisture from the raw record, cooked moisture from the USDA record of the same food boiled | IFCT 2017 lists raw foods only, and its retention-factor package is not on npm. Water is what cooking changes; the dish's nutrients are the raw food's spread over the cooked weight |
+| D46 | Allergens follow the food's identity; oils keep their seed's allergen; a food is tagged when in doubt | Cold-pressed oils, common in India, keep seed proteins. A false warning is safer than a missed one |
+| D47 | Prices are 100 hand-set estimates labelled "FitPlanner estimate of typical Indian retail prices (December 2026)" and always shown as estimates with their basis; dishes are priced from their ingredients | Brief §7: no invented market prices. Per-user price overrides arrive in Phase 7 |
+| D48 | A user's active foods have unique names in any letter case (partial unique index); deleting is a soft delete that frees the name | History keeps pointing at deleted foods, and the user can reuse the name. System foods may share a user's food name |
+| D49 | The seed runs on every container start and matches by slug; foods leaving the catalog are deactivated; users' recipes using a changed food are recomputed | Upgrading the catalog is one restart, and diaries, plans and recipes never lose a referenced row |
+| D50 | Recipes are food items whose per-100 g values are computed and stored, and recomputed when an ingredient changes. A recipe may use another recipe but never itself through one; an ingredient in use cannot be deleted (`409`); the cooked weight is at most 10 times the ingredients and cannot make a dish denser than 900 kcal per 100 g | Search, the calculator and later the planner read one row per food. The limits catch typing mistakes that would otherwise break the database CHECKs |
+| D51 | Custom food calories must agree with 4/4/9/2 kcal per gram of protein, carbohydrate, fat and fibre within 20 % or 25 kcal, checked in the form and by the API | Catches typed or copied label values that cannot be right, while allowing label rounding and fibre counted inside carbohydrate |
+| D52 | Calculator totals add an optional nutrient over the foods that list it and mark it "at least"; the cost total adds the priced foods and names the others | A missing value is unknown, not zero. Stored recipe values stay empty instead, because a partial sum there would look exact |
+| D53 | Search matches every word against the name and the aliases with escaped `ILIKE`, ordered exact, starts-with, own foods, everyday foods, then name | Simple, works on SQLite and PostgreSQL, and fast for 525 rows. A trigram index can follow if the catalog grows |
+| D54 | The calculator's list is kept in `sessionStorage` per user | Leaving to add a custom food or recipe and coming back keeps the list, and the new food is added to it |
+| D55 | Cross-field form rules skip when one of their inputs already failed (`crossFieldCheck`), and fields whose errors depend on other boxes are re-validated when those change (`useRecheck`) | Found in Chromium: Zod 4 runs object rules after field errors (an empty box reads as 0), and React Hook Form only re-validates the field being edited |
+| D56 | The calculator warns when a food contains one of the user's allergens or falls outside their diet; search results mark allergens | Brief §5: warnings for special dietary needs, shown where the food is chosen |
+| D57 | At most 200 active custom foods and recipes per account | Guest accounts are free to create; the cap keeps one script from filling the database |

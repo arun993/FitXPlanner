@@ -11,10 +11,13 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    false,
+    func,
     text,
     true,
 )
@@ -43,7 +46,16 @@ class FoodCategory(Base):
 class FoodItem(TimestampMixin, Base):
     __tablename__ = "food_items"
     __table_args__ = (
-        UniqueConstraint("owner_id", "name"),
+        # A user cannot have two active foods with the same name (any letter case). Deleted
+        # custom foods are kept for history (is_active = false) and free their name.
+        Index(
+            "uq_food_items_owner_name_active",
+            "owner_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("is_active"),
+            sqlite_where=text("is_active"),
+        ),
         CheckConstraint("kcal_per_100g BETWEEN 0 AND 900", name="kcal_range"),
         CheckConstraint(
             "protein_per_100g >= 0 AND carbs_per_100g >= 0 AND fat_per_100g >= 0 "
@@ -119,6 +131,10 @@ class FoodItem(TimestampMixin, Base):
     # Provenance, e.g. source="IFCT 2017", source_ref="A015"
     source: Mapped[str] = mapped_column(String(100))
     source_ref: Mapped[str | None] = mapped_column(String(100))
+    # Caveats shown with the food, e.g. "Values are for defatted soy flour".
+    notes: Mapped[str | None] = mapped_column(String(300))
+    # Everyday foods: listed first in search results and shown before the user searches.
+    is_common: Mapped[bool] = mapped_column(default=False, server_default=false())
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
     category: Mapped[FoodCategory] = relationship(back_populates="foods")

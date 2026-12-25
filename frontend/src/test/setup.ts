@@ -16,6 +16,7 @@ afterEach(() => {
   session.end()
   session.takeEndReason()
   localStorage.clear()
+  sessionStorage.clear()
   document.documentElement.className = ''
   document.title = ''
 })

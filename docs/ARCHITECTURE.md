@@ -51,7 +51,9 @@ backend/app/
 ├── models/            SQLAlchemy ORM models (the schema)
 ├── database/          Engine/session factory, declarative base, seed scripts
 ├── core/              Settings, security (hashing, JWT), error types, logging, rate limits
-├── data/              Versioned seed data (foods, recipes, meal templates, exercises)
+├── data/              Versioned seed data: foods/ holds the IFCT 2017 and USDA SR28
+│                      extracts, the catalog rules and SOURCES.md; later meal templates,
+│                      exercises
 └── tests/
 ```
 
@@ -162,7 +164,24 @@ frontend/src/
 | Fat / carbs | Fat 25% of energy; carbs take the remainder. A warning appears if carbs fall below 130 g |
 | Safety | Under 18, pregnant/breastfeeding, or a declared medical condition: the target stays at maintenance and a "consult a doctor or registered dietitian" warning is shown, on the dashboard as well. A target weight below BMI 18.5 is flagged. Vegan diets get a vitamin B12 and calcium note, a milk allergy a calcium note, and any allergy a reminder to check labels |
 
-### 6.2 Diet plan generation (Phase 6)
+### 6.2 Food data and the calorie calculator (Phase 5)
+
+```mermaid
+flowchart LR
+    NPM["npm tarballs<br/>@ifct2017/compositions@2.0.9 (MIT)<br/>fda-nutrient-database@1.0.2 (MIT, USDA SR28)"] -->|"scripts/extract_food_tables.py<br/>sha512 checked"| CSV["app/data/foods/<br/>ifct2017.csv, usda_sr28.csv, prices.csv"]
+    CSV -->|"build.py + catalog.py<br/>unit conversion, exclusions,<br/>energy check, cooked yields"| REC["525 food records"]
+    REC -->|"seed_foods (idempotent,<br/>runs on container start)"| DB[(food_items)]
+    DB --> API["GET /foods, POST /calculator/food"]
+```
+
+- **Import.** The extract step runs only when the source data changes; the app and Docker read the committed CSV files and need no network. `build.py` is pure Python (standard library, enums and the nutrition calculator), so every conversion rule is unit-tested. It converts IFCT kJ to kcal and grams of sodium, calcium and iron to mg, takes Hindi and English names as search aliases, and leaves out rows whose published energy disagrees with their own macronutrients. Each food keeps its table and row in `source` and `source_ref`.
+- **Cooked dishes.** Cooked rice, dals and pulses are recipes of one raw food. Their cooked weight conserves dry matter: raw moisture from the raw record, cooked moisture from the USDA record of the same food boiled. 100 g of raw rice cooks to 285.4 g, giving 124.9 kcal per 100 g.
+- **Search.** Every word of the query must appear in the name or the aliases (escaped `ILIKE`, so `%` and `_` are literal). Results order exact names first, then names starting with the query, then the user's own foods, then everyday foods.
+- **Calculator.** `POST /calculator/food` takes up to 20 foods with grams or servings and returns each food's nutrients (per 100 g × grams ÷ 100), totals, and an estimated cost with its basis. Optional nutrients that some foods do not list are flagged rather than counted as zero.
+- **Endpoints**: `GET /foods` (`q`, `category`, `diet`, `kind`, `mine`, `limit`, `offset`), `GET /foods/categories`, `GET /foods/{id}`, `POST /foods/custom`, `PUT` and `DELETE /foods/custom/{id}`, `POST /foods/recipes`, `PUT` and `DELETE /foods/recipes/{id}`, `POST /calculator/food`. Another user's food is a 404 everywhere, and an unknown food id inside a body is a 422 on that field.
+- **Custom foods and recipes** are food items owned by the user (at most 200 active per account; deleting is a soft delete that frees the name). Custom food calories must agree with 4/4/9/2 kcal per gram of protein, carbohydrate, fat and fibre (within 20 % or 25 kcal). Recipe values are computed from the ingredients and the cooked weight, recomputed when an ingredient changes, and a recipe cannot contain itself through another recipe.
+
+### 6.3 Diet plan generation (Phase 6)
 
 1. **Filter foods**: diet class (vegan ⊂ vegetarian ⊂ eggetarian ⊂ non-vegetarian), no allergen overlap, not disliked, visible to the user.
 2. **Split calories across slots** by meals per day (for example, 5 meals: 25 / 10 / 30 / 10 / 25 %).
@@ -171,14 +190,14 @@ frontend/src/
 5. **Round** to practical units (whole rotis and eggs, 5 to 10 g steps), then run a short repair pass to correct any drift.
 6. **Validate and explain**: totals, cost, and warnings such as "protein is 12 g short of target within ₹150".
 
-### 6.3 Budget optimisation and replacement (Phase 7)
+### 6.4 Budget optimisation and replacement (Phase 7)
 
 - Foods are ranked by **protein per ₹** and **kcal per ₹** using the user's price overrides. For example, soya chunks give about 2.6 g of protein per ₹ against about 0.45 g for paneer.
 - When a plan is over budget, the item with the worst value for money is swapped for a cheaper food with the same role, and portions are optimised again until the plan fits or no swap helps. Any remaining gap is reported honestly.
 - To **replace an item**, candidates with the same role are found and scaled to match the original's protein (protein foods) or calories (other foods). Each candidate shows its calorie, protein and cost difference, and the user picks one from a side-by-side comparison.
 - To **replace a meal**, a different template is chosen for that slot and only that slot is optimised again.
 
-### 6.4 AI assistant grounding (Phase 10)
+### 6.5 AI assistant grounding (Phase 10)
 
 Each request sends the model a system prompt with the scope and safety rules, a compact user context (profile, targets, today's intake, active plan summary), and a short list of relevant foods from the database with their real values and prices. That list comes from keyword matches plus the top protein-per-₹ foods for the user's diet type. The model is told to use only these numbers. Provider errors, timeouts and missing configuration become clear messages instead of crashes.
 
@@ -221,7 +240,7 @@ PostgreSQL 16, Docker Compose (db, api, web), nginx (static hosting and reverse 
 
 | Challenge | Mitigation |
 |---|---|
-| **Trustworthy nutrient data.** Values must come from published tables, not from an LLM or memory | Import from IFCT 2017 (ICMR-NIN) and USDA FoodData Central with a source code per row. Cooked dishes are computed from raw ingredients and yield factors, and every value shows its source |
+| **Trustworthy nutrient data.** Values must come from published tables, not from an LLM or memory | Import from IFCT 2017 (ICMR-NIN) and USDA SR28 with a source code per row (section 6.2). Cooked dishes are computed from raw ingredients and their cooked weight, and every value shows its source |
 | **Cooked versus raw weights** (rice roughly triples when cooked) | Recipes carry the total cooked yield, and the grocery list converts dishes back to raw ingredients |
 | **Prices vary by city and season** | Prices are editable estimates with per-user overrides, always labelled "estimated" |
 | **Targets that cannot all be met** (vegan, 140 g protein, ₹100) | The optimiser prioritises calories and protein, then budget, and reports shortfalls with concrete suggestions instead of failing silently |
@@ -241,4 +260,4 @@ PostgreSQL 16, Docker Compose (db, api, web), nginx (static hosting and reverse 
 - ICMR-NIN. *Nutrient Requirements for Indians* (2020) and *Dietary Guidelines for Indians* (2024).
 - Longvah T, et al. *Indian Food Composition Tables 2017.* ICMR-NIN, Hyderabad.
 - Jäger R, et al. *ISSN position stand: protein and exercise.* J Int Soc Sports Nutr. 2017;14:20.
-- USDA FoodData Central, https://fdc.nal.usda.gov/
+- U.S. Department of Agriculture, Agricultural Research Service. *USDA National Nutrient Database for Standard Reference, Release 28.* 2015 (the data behind FoodData Central's "SR Legacy").

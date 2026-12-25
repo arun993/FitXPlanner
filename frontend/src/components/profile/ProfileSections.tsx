@@ -1,8 +1,10 @@
-import { IndianRupee } from 'lucide-react'
+import { IndianRupee, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 
+import { FoodSearch } from '@/components/foods/FoodSearch'
 import { Alert } from '@/components/ui/Alert'
+import { Button } from '@/components/ui/Button'
 import { Checkbox } from '@/components/ui/Checkbox'
 import { ChoiceCards } from '@/components/ui/ChoiceCards'
 import { Input } from '@/components/ui/Input'
@@ -17,6 +19,7 @@ import {
   GOAL_OPTIONS,
 } from '@/config/profile-options'
 import type { ProfileFormInput, ProfileFormOutput } from '@/lib/profile-form'
+import type { FoodRef, FoodSummary } from '@/types/api'
 
 // Every section reads the surrounding <FormProvider>, so onboarding can show one section per
 // step and the profile page can show them all.
@@ -228,10 +231,110 @@ export function HealthSection() {
         )}
       </fieldset>
 
-      <p className="text-sm text-muted">
-        Preferred and disliked foods can be chosen once the food database is added (Phase 5).
-      </p>
+      <FoodPreferences />
     </div>
+  )
+}
+
+const MAX_FOOD_CHOICES = 50
+
+interface FoodChoicesProps {
+  label: string
+  hint: string
+  foods: FoodRef[]
+  excludeIds: number[]
+  error?: string
+  onAdd: (food: FoodSummary) => void
+  onRemove: (food: FoodRef) => void
+}
+
+function FoodChoices({ label, hint, foods, excludeIds, error, onAdd, onRemove }: FoodChoicesProps) {
+  const full = foods.length >= MAX_FOOD_CHOICES
+  return (
+    <div className="space-y-3">
+      <FoodSearch
+        label={label}
+        hint={full ? `You can choose up to ${MAX_FOOD_CHOICES} foods.` : hint}
+        placeholder="Search foods"
+        excludeIds={full ? undefined : excludeIds}
+        onSelect={(food) => !full && onAdd(food)}
+        error={error}
+      />
+      {foods.length > 0 && (
+        <ul aria-label={label} className="flex flex-wrap gap-2">
+          {foods.map((food) => (
+            <li
+              key={food.id}
+              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-muted py-0.5 pr-0.5 pl-3 text-sm"
+            >
+              {food.name}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                icon={X}
+                className="size-6 rounded-full"
+                aria-label={`Remove ${food.name}`}
+                onClick={() => onRemove(food)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Foods to favour and to avoid in plans; a food can be in one list at most. */
+function FoodPreferences() {
+  const {
+    control,
+    setValue,
+    formState: { errors },
+  } = useProfileForm()
+  const preferred = useWatch({ control, name: 'preferred_foods' })
+  const disliked = useWatch({ control, name: 'disliked_foods' })
+  const chosen = [...preferred, ...disliked].map((food) => food.id)
+  const update = (name: 'preferred_foods' | 'disliked_foods', foods: FoodRef[]) =>
+    setValue(name, foods, { shouldDirty: true, shouldValidate: true })
+  const ref = (food: FoodSummary): FoodRef => ({ id: food.id, name: food.name })
+
+  return (
+    <fieldset className="space-y-4">
+      <legend className="text-sm font-medium">Foods you like and dislike</legend>
+      <p className="-mt-2 text-sm text-muted">
+        Diet plans will include foods you like where they fit and leave out foods you dislike.
+      </p>
+      <div className="grid gap-6 sm:grid-cols-2">
+        <FoodChoices
+          label="Foods you like"
+          hint="For example paneer, poha or banana."
+          foods={preferred}
+          excludeIds={chosen}
+          error={errors.preferred_foods?.message}
+          onAdd={(food) => update('preferred_foods', [...preferred, ref(food)])}
+          onRemove={(food) =>
+            update(
+              'preferred_foods',
+              preferred.filter((item) => item.id !== food.id),
+            )
+          }
+        />
+        <FoodChoices
+          label="Foods you dislike"
+          hint="For example bitter gourd or brinjal."
+          foods={disliked}
+          excludeIds={chosen}
+          error={errors.disliked_foods?.message}
+          onAdd={(food) => update('disliked_foods', [...disliked, ref(food)])}
+          onRemove={(food) =>
+            update(
+              'disliked_foods',
+              disliked.filter((item) => item.id !== food.id),
+            )
+          }
+        />
+      </div>
+    </fieldset>
   )
 }
 

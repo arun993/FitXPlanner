@@ -1,11 +1,12 @@
-"""Calculators. Phase 4: body analysis. Phase 5 adds the food calculator here."""
+"""Calculators: body analysis (Phase 4) and the food calorie calculator (Phase 5)."""
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUserDep
+from app.api.deps import CurrentUserDep, DbSession
 from app.schemas.body_analysis import BodyAnalysisRequest, BodyAnalysisResponse
 from app.schemas.common import ErrorResponse
-from app.services import body_analysis_service
+from app.schemas.food import FoodCalculationRequest, FoodCalculationResponse
+from app.services import body_analysis_service, food_calculator_service
 
 router = APIRouter(prefix="/calculator", tags=["calculator"])
 
@@ -35,3 +36,16 @@ def body_analysis(body: BodyAnalysisRequest, _: CurrentUserDep) -> BodyAnalysisR
 )
 def my_body_analysis(user: CurrentUserDep) -> BodyAnalysisResponse:
     return BodyAnalysisResponse.model_validate(body_analysis_service.analyse_profile(user))
+
+
+@router.post(
+    "/food",
+    summary="Nutrients and estimated cost of foods in given quantities",
+    description="Each item gives grams or servings. Values are the food's stored "
+    "composition per 100 g multiplied by the grams. Costs are estimates from editable "
+    "prices, not market prices.",
+)
+def food_calculator(
+    body: FoodCalculationRequest, user: CurrentUserDep, db: DbSession
+) -> FoodCalculationResponse:
+    return food_calculator_service.calculate(db, user, body)

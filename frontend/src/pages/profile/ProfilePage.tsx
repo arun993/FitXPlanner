@@ -25,6 +25,7 @@ import {
   PROFILE_FIELDS,
   PROFILE_FORM_VALIDATION,
   PROFILE_STEPS,
+  profileFormField,
   profileFormSchema,
   profileToForm,
   type ProfileFormInput,
@@ -90,13 +91,13 @@ function ProfileEditor({ profile }: { profile: Profile }) {
   const onSubmit = form.handleSubmit(async (values) => {
     setFormError(null)
     try {
-      const saved = await saveProfile(formToUpdate(values, profile))
+      const saved = await saveProfile(formToUpdate(values))
       queryClient.setQueryData(PROFILE_QUERY_KEY, saved)
       void queryClient.invalidateQueries({ queryKey: BODY_ANALYSIS_QUERY_KEY }) // targets change too
       form.reset(profileToForm(saved))
       toast.success('Profile saved')
     } catch (error) {
-      setFormError(applyApiErrors(error, form.setError, PROFILE_FIELDS))
+      setFormError(applyApiErrors(error, form.setError, PROFILE_FIELDS, profileFormField))
     }
   })
 

@@ -91,7 +91,7 @@ export const SECTIONS: readonly Section[] = [
     plannedFeatures: [
       'Search raw and cooked Indian foods, fruit, vegetables, dairy, grains, pulses, nuts, eggs and meat',
       'Calories, protein, carbohydrates, fat and fibre for any quantity',
-      'Values from published composition tables (IFCT 2017, USDA FoodData Central), with the source shown',
+      'Values from published composition tables (IFCT 2017, USDA SR28), with the source shown',
       'Your own custom foods and recipes',
     ],
   },

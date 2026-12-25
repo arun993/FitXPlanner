@@ -75,6 +75,9 @@ erDiagram
         decimal protein_per_100g
         decimal price_inr "estimate"
         string source
+        string source_ref "IFCT code or USDA NDB"
+        bool is_common
+        bool is_active
     }
     recipes {
         int id PK
@@ -167,7 +170,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 | Table | Purpose | Keys and constraints |
 |---|---|---|
 | **food_categories** | Grains, pulses, dairy, … | `name` and `slug` unique |
-| **food_items** | Composition per 100 g, serving size, price estimate, portion limits, source | `slug` unique; UNIQUE (`owner_id`, `name`); indexes on `name`, `category_id`, `owner_id`; CHECKs: kcal 0–900, macros ≥ 0, protein + carbs + fat ≤ 101 g, serving > 0, price and quantity both set or both NULL, portion min ≤ max, `base` ⇒ no owner, `custom` ⇒ owner |
+| **food_items** | Composition per 100 g, serving size, price estimate, portion limits, `source` and `source_ref`, a `notes` caveat shown with the food, `is_common` (everyday foods listed first) | `slug` unique; partial unique index `uq_food_items_owner_name_active` on (`owner_id`, `lower(name)`) where `is_active`, so a user cannot have two active foods with the same name in any letter case and a deleted food frees its name; indexes on `name`, `category_id`, `owner_id`; CHECKs: kcal 0–900, macros ≥ 0, protein + carbs + fat ≤ 101 g, serving > 0, price and quantity both set or both NULL, portion min ≤ max, `base` ⇒ no owner, `custom` ⇒ owner |
 | ➕ **food_allergens** | Allergens in a food | PK (`food_item_id`, `allergen`); index on `allergen` |
 | ➕ **user_food_prices** | A user's own price for a food | PK (`user_id`, `food_item_id`); price ≥ 0, quantity > 0 |
 | **recipes** | Yield and instructions of a dish | `food_item_id` unique (1:1 with its food item); yield > 0; servings ≥ 1 |
@@ -217,6 +220,8 @@ Multi-valued attributes that *are* queried (allergies, food likes and dislikes) 
 **Numbers.** Measurements and money are `NUMERIC` (exact storage and rounding) and are read into Python as floats for calculation. Nutrients are always per 100 g; quantities are always grams.
 
 **Diet class.** Each food stores the most restrictive diet that permits it. With the order vegan (0) < vegetarian (1) < eggetarian (2) < non-vegetarian (3), a food is allowed when its rank is less than or equal to the user's.
+
+**Food catalog.** System foods are loaded by `python -m app.database.seed_foods` from CSV extracts of IFCT 2017 and USDA SR28 committed in `backend/app/data/foods/` (`SOURCES.md` there gives the citations, licences, conversion rules and exclusions). The seed matches rows by `slug`, so it can run on every start: it applies changes, deactivates system foods that leave the catalog (they stay for history) and recomputes users' recipes that use a changed food. A recipe is a `food_items` row with `kind = 'recipe'` whose per-100 g values are computed from its ingredients and stored, so search and the calculator read one row.
 
 ## 5. Data isolation
 

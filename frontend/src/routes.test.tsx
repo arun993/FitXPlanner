@@ -108,11 +108,11 @@ describe('sections', () => {
   })
 
   it('shows what a planned section will do and when', async () => {
-    renderApp('/calculator', { auth: fakeAuth() })
-    await pageHeading('Calorie Calculator')
+    renderApp('/diet', { auth: fakeAuth() })
+    await pageHeading('Diet Planner')
 
     const main = within(screen.getByRole('main'))
-    expect(main.getByText('Arrives in Phase 5')).toBeInTheDocument()
-    expect(main.getByText(/IFCT 2017/)).toBeInTheDocument()
+    expect(main.getByText('Arrives in Phase 6')).toBeInTheDocument()
+    expect(main.getByText(/mid-morning snack/)).toBeInTheDocument()
   })
 })

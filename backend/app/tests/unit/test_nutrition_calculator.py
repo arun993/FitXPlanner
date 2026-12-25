@@ -3,13 +3,18 @@ import pytest
 from app.calculators.nutrition import (
     Ingredient,
     Nutrients,
+    amount_for,
     cost_for,
     energy_from_macros,
+    energy_matches_macros,
     nutrients_for,
     raw_ingredient_quantity,
+    recipe_amount_per_100g,
     recipe_composition,
+    strictest_diet,
     total_nutrients,
 )
+from app.core.enums import DietPreference
 
 # Illustrative per-100 g values for the maths only (real data comes from the food database).
 RICE_RAW = Nutrients(kcal=350, protein_g=7, carbs_g=78, fat_g=0.5, fibre_g=1)
@@ -90,3 +95,36 @@ def test_raw_quantity_for_grocery_list() -> None:
 
 def test_atwater_energy_check() -> None:
     assert energy_from_macros(protein_g=10, carbs_g=20, fat_g=5, fibre_g=2) == 169
+
+
+def test_energy_check_accepts_label_rounding_and_rejects_wrong_calories() -> None:
+    # Whey label: 80 g protein, 8 g carbs, 1.5 g fat = 365.5 kcal by Atwater factors.
+    assert energy_matches_macros(370, 80, 8, 1.5)
+    assert not energy_matches_macros(150, 80, 8, 1.5)
+    # Small foods get an absolute allowance (25 kcal) rather than a relative one.
+    assert energy_matches_macros(40, 1, 3, 0)
+    assert not energy_matches_macros(60, 1, 3, 0)
+    assert energy_from_macros(0, 0, 100) == 900
+
+
+def test_amount_for_scales_and_keeps_unknown_values_unknown() -> None:
+    assert amount_for(250, 40) == pytest.approx(100)
+    assert amount_for(None, 40) is None
+    with pytest.raises(ValueError):
+        amount_for(1, -1)
+
+
+def test_recipe_amount_is_unknown_when_any_ingredient_lacks_it() -> None:
+    # 100 g at 10 mg/100 g plus 50 g at 20 mg/100 g = 20 mg over 300 g = 6.67 mg/100 g.
+    assert recipe_amount_per_100g([(10, 100), (20, 50)], 300) == pytest.approx(20 / 3)
+    assert recipe_amount_per_100g([(10, 100), (None, 50)], 300) is None
+    with pytest.raises(ValueError):
+        recipe_amount_per_100g([(10, 100)], 0)
+
+
+def test_strictest_diet_picks_the_highest_ranked_class() -> None:
+    vegan, veg, egg = DietPreference.VEGAN, DietPreference.VEGETARIAN, DietPreference.EGGETARIAN
+    assert strictest_diet([vegan, veg]) is veg
+    assert strictest_diet([vegan, egg, veg]) is egg
+    assert strictest_diet([DietPreference.NON_VEGETARIAN, vegan]) is DietPreference.NON_VEGETARIAN
+    assert strictest_diet([]) is vegan

@@ -14,6 +14,7 @@ Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed a
 - **Phase 2 (UI and frontend)** is complete: the design system, the app shell with the ten sidebar sections, light and dark themes, and route guards with the onboarding gate.
 - **Phase 3 (authentication and profiles)** is complete: registration, sign-in, a four-step onboarding form, profile editing, password change and sign-out on every device. **Continue as guest** opens the app at once with a private guest account and an editable sample profile. A guest can create an account later and keep their data. Unused guest accounts are deleted after 30 days.
 - **Phase 4 (body analysis)** is complete: the dashboard shows calorie, protein, carbohydrate, fat and fibre targets from the profile. A body analysis page shows BMI, BMR, maintenance calories and each target with its formula, an explanation and its sources. Under-18s, pregnancy and medical conditions keep calories at maintenance, with a clear note.
+- **Phase 5 (food database and calorie calculator)** is complete: 525 foods from the Indian Food Composition Tables 2017 (ICMR-NIN) and USDA SR28, with cooked rice, dals and pulses computed from the raw foods. The Calorie Calculator searches by English, Hindi or regional name, totals up to 20 foods in grams or servings, shows each food's source table and code, and gives an estimated cost. Users can add foods from a label (calories are checked against the macronutrients) and build recipes whose nutrition is computed from the ingredients. My Profile now has the food likes and dislikes picker.
 
 ## Tech stack
 
@@ -80,10 +81,13 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env             # set JWT_SECRET_KEY, and DATABASE_URL to match the database
 alembic upgrade head
+python -m app.database.seed_foods   # load the food catalog; safe to run again
 uvicorn app.main:app --reload
 ```
 
 The API runs at http://localhost:8000, with interactive docs at http://localhost:8000/api/docs. To try protected endpoints there, register through `POST /api/v1/auth/register`, then use **Authorize** with your email and password.
+
+The food catalog (525 foods from IFCT 2017 and USDA SR28, with cooked dishes computed from them) is read from CSV files committed in `backend/app/data/foods/`, so seeding needs no network. `backend/app/data/foods/SOURCES.md` explains where the data comes from and how it was converted. The Docker image runs the seed on every start.
 
 New guest sign-ups remove expired guest accounts. To also do it on a schedule (for example daily from cron), run `python -m app.database.cleanup_guests`.
 
@@ -101,7 +105,7 @@ Open http://localhost:5173. Vite forwards `/api` requests to the backend on port
 
 ```bash
 cd backend
-pytest app/tests/unit   # calculation engine; needs only Python and pytest
+pytest app/tests/unit   # calculation engine and food catalog rules; needs only Python and pytest
 pytest                  # everything, including API and schema tests (in-memory SQLite)
 # The same API and schema tests on PostgreSQL. Use a throwaway database whose name
 # ends in "_test": the fixtures drop and recreate every table in it.
@@ -109,7 +113,7 @@ TEST_DATABASE_URL=postgresql+psycopg://fitplanner:<password>@localhost:5432/fitp
 ruff check . && ruff format --check .
 
 cd ../frontend
-npm test                # components, route guards, session handling, sign-in forms (Vitest)
+npm test                # components, route guards, session, forms, calculator pages (Vitest)
 npm run typecheck && npm run lint
 ```
 

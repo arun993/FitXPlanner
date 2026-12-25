@@ -9,6 +9,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
 
+from app.core.enums import DIET_RANK, DietPreference
+
+# A custom food's stated calories may differ from the Atwater estimate (label rounding, fibre
+# counted inside carbohydrate, sugar alcohols), but not by more than the larger of these.
+ENERGY_TOLERANCE_FRACTION = 0.2
+ENERGY_TOLERANCE_KCAL = 25.0
+
 
 @dataclass(frozen=True, slots=True)
 class Nutrients:
@@ -128,3 +135,46 @@ def energy_from_macros(
     Used to sanity-check user-entered custom foods against their stated calories.
     """
     return 4 * protein_g + 4 * carbs_g + 9 * fat_g + 2 * fibre_g
+
+
+def energy_matches_macros(
+    kcal: float, protein_g: float, carbs_g: float, fat_g: float, fibre_g: float = 0.0
+) -> bool:
+    """True when stated calories agree with the macronutrients (see the tolerances above)."""
+    expected = energy_from_macros(protein_g, carbs_g, fat_g, fibre_g)
+    allowed = max(ENERGY_TOLERANCE_KCAL, ENERGY_TOLERANCE_FRACTION * expected)
+    return abs(kcal - expected) <= allowed
+
+
+def amount_for(per_100g: float | None, quantity_g: float) -> float | None:
+    """`quantity_g` grams of a nutrient listed per 100 g; None stays None (not listed)."""
+    if quantity_g < 0:
+        raise ValueError("quantity_g must not be negative")
+    return None if per_100g is None else per_100g * quantity_g / 100
+
+
+def recipe_amount_per_100g(
+    ingredients: Iterable[tuple[float | None, float]], total_yield_g: float
+) -> float | None:
+    """Per 100 g of a dish, one nutrient from (per-100 g value, grams) pairs.
+
+    None when any ingredient does not list the nutrient: a partial sum would understate it.
+    """
+    if total_yield_g <= 0:
+        raise ValueError("total_yield_g must be positive")
+    total = 0.0
+    for per_100g, quantity_g in ingredients:
+        amount = amount_for(per_100g, quantity_g)
+        if amount is None:
+            return None
+        total += amount
+    return total * 100 / total_yield_g
+
+
+def strictest_diet(diet_classes: Iterable[DietPreference]) -> DietPreference:
+    """The diet class of a dish: the highest-ranked class among its ingredients
+    (vegan < vegetarian < eggetarian < non-vegetarian).
+
+    Dal (vegan) with ghee (vegetarian) is vegetarian; add egg and it is eggetarian.
+    """
+    return max(diet_classes, key=DIET_RANK.__getitem__, default=DietPreference.VEGAN)

@@ -215,6 +215,21 @@ def test_food_price_needs_quantity(db_session: Session, category: FoodCategory) 
         db_session.commit()
 
 
+def test_own_food_names_are_unique_among_active_foods(
+    db_session: Session, category: FoodCategory
+) -> None:
+    owner = make_user(db_session)
+    custom = {"kind": FoodKind.CUSTOM, "owner_id": owner.id}
+    deleted = FoodItem(**food_fields(category, name="Protein bar", is_active=False, **custom))
+    active = FoodItem(**food_fields(category, name="Protein bar", **custom))
+    db_session.add_all([deleted, active])
+    db_session.commit()  # a deleted food frees its name
+
+    db_session.add(FoodItem(**food_fields(category, name="PROTEIN BAR", **custom)))
+    with pytest.raises(IntegrityError):  # any letter case
+        db_session.commit()
+
+
 def test_only_one_active_diet_plan_per_user(db_session: Session) -> None:
     user = make_user(db_session)
     db_session.add(DietPlan(**plan_fields(user, is_active=True)))

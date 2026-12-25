@@ -21,6 +21,7 @@ import { applyApiErrors } from '@/lib/form-errors'
 import {
   EMPTY_PROFILE_FORM,
   formToUpdate,
+  profileFormField,
   PROFILE_FIELDS,
   PROFILE_FORM_VALIDATION,
   PROFILE_STEPS,
@@ -104,7 +105,7 @@ export default function OnboardingPage() {
       await queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY })
       toast.success('Profile saved', { description: 'Welcome to FitPlanner.' })
     } catch (error) {
-      setFormError(applyApiErrors(error, form.setError, PROFILE_FIELDS))
+      setFormError(applyApiErrors(error, form.setError, PROFILE_FIELDS, profileFormField))
       const firstError = PROFILE_FIELDS.find((field) => form.getFieldState(field).error)
       if (firstError) goTo(stepOfField(firstError))
     }
