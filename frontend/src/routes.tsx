@@ -3,7 +3,6 @@ import { Navigate, type RouteObject } from 'react-router'
 
 import { FullPageLoader } from '@/components/routing/FullPageStatus'
 import { GuestOnly, RequireAuth, RequireProfile } from '@/components/routing/guards'
-import { getSection, type SectionId } from '@/config/sections'
 import AppLayout from '@/layouts/AppLayout'
 import AuthLayout from '@/layouts/AuthLayout'
 import NotFoundPage from '@/pages/NotFoundPage'
@@ -18,20 +17,6 @@ import SystemStatusPage from '@/pages/SystemStatusPage'
 function lazyPage(load: () => Promise<{ default: ComponentType }>): Pick<RouteObject, 'lazy'> {
   return { lazy: async () => ({ Component: (await load()).default }) }
 }
-
-/** Sections whose pages are built in later phases; each shows its planned features for now. */
-const PLANNED: SectionId[] = ['assistant']
-
-const plannedRoutes: RouteObject[] = PLANNED.map((id) => {
-  const section = getSection(id)
-  return {
-    path: section.path.slice(1),
-    lazy: async () => {
-      const { default: PlannedSectionPage } = await import('@/pages/PlannedSectionPage')
-      return { element: <PlannedSectionPage section={section} /> }
-    },
-  }
-})
 
 /** Development-only routes; `import.meta.env.DEV` is false in production builds. */
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -129,7 +114,10 @@ export const routes: RouteObject[] = [
                     path: 'grocery',
                     ...lazyPage(() => import('@/pages/grocery/GroceryPlannerPage')),
                   },
-                  ...plannedRoutes,
+                  {
+                    path: 'assistant',
+                    ...lazyPage(() => import('@/pages/assistant/AssistantPage')),
+                  },
                   { path: 'settings', ...lazyPage(() => import('@/pages/settings/SettingsPage')) },
                 ],
               },

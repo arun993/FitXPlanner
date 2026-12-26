@@ -206,7 +206,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 |---|---|---|
 | **grocery_lists** | Weekly list | Index (`user_id`, `week_start`); budget ≥ 0 (the daily budget × 7 when made). One list per week; the 12 latest weeks are kept (D96) |
 | **grocery_items** | Line items, generated or custom | Index on `grocery_list_id`, `food_item_id`; quantity > 0; cost ≥ 0 or NULL. `estimated_cost_inr` is the user's own cost for items they added; foods are priced when the list is read (D95) |
-| **chat_history** | Assistant messages; also used to count requests for rate limits | Index (`user_id`, `created_at`) |
+| **chat_history** | Assistant messages; also used to count requests for rate limits | Index (`user_id`, `created_at`). A question and its answer are saved together; deleting the conversation empties their text, and the empty questions stay a day so they still count (D103); 200 messages are kept per user |
 
 ## 4. Design decisions
 

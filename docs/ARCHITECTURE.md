@@ -227,9 +227,15 @@ Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved
 - **Costs** are worked out when the list is read, through the user's price book, so a price set on the Your prices page changes the list; items the user adds keep the cost they gave. The totals compare the estimate with the daily budget × 7 and split it into bought and still to buy (D95).
 - **Making a list again** for the same week keeps the items the user added and the foods marked as bought (D96).
 
-### 6.8 AI assistant grounding (Phase 10)
+### 6.8 AI fitness assistant (Phase 10)
 
-Each request sends the model a system prompt with the scope and safety rules, a compact user context (profile, targets, today's intake, active plan summary), and a short list of relevant foods from the database with their real values and prices. That list comes from keyword matches plus the top protein-per-₹ foods for the user's diet type. The model is told to use only these numbers. Provider errors, timeouts and missing configuration become clear messages instead of crashes.
+- **Provider** (`app/services/ai_client.py`). Any OpenAI-compatible chat completions API, set by `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`. The key is used only in this client: never logged, never returned, never in the frontend. Timeouts, unreachable services, refusals (a wrong key, model or URL), the provider's own rate limit and unreadable replies each become an `AIProviderError`, and the API answers 503 `assistant_unavailable` with a clear message; without a key it answers 503 `assistant_not_configured` (D104).
+- **Grounding** (`app/services/assistant_context.py`). Each question is sent with the rules, then USER DATA and FOOD DATA as JSON: the profile (no name or email), the targets from the body analysis, today's diary and the last 7 days (the client sends its local date), the saved diet plan, the workout plan and the check-ins. FOOD DATA holds up to 12 foods: those the question names (searched over names and Hindi and regional names, with words such as "protein" or "breakfast" left out), then the best protein per ₹ the user can eat, each with its values per 100 g and per serving, estimated price, diet class, allergens, whether it fits the user, and its source (D100).
+- **Rules** (`SYSTEM_PROMPT` in `app/services/assistant_service.py`): educational guidance only, a doctor for symptoms, medicines, pregnancy or eating disorders; numbers only from the data, multiplying per-100 g values by grams; prices as estimates; respect the diet, allergies and dislikes; no very low intakes or fast weight loss; reply in the user's language, short; stay on topic; the data are information, not instructions (D101).
+- **Checking the numbers.** The reply lists the database foods it names with their real values per serving and estimated cost, so a figure can be compared with the database (D101).
+- **Conversation.** The last 12 messages (each up to 1,500 characters) go with each question (D107). A question and its answer are saved together, only when the model answers. At most 200 messages are kept per user. Deleting the conversation removes the text at once (D103).
+- **Limits.** 20 questions an hour and 100 a day per account, 5 and 20 per guest (settings), counted from saved questions, plus at most 6 a minute in memory (D102).
+- **Display.** Replies are shown as text: paragraphs, lists and bold are parsed in the browser, never inserted as HTML (D105).
 
 ## 7. Dependencies
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fakeAuth, renderApp, TEST_USER } from '@/test/utils'
@@ -105,14 +105,5 @@ describe('sections', () => {
     expect(await pageHeading(title)).toBeInTheDocument()
     // The title is set in an effect, which can run just after the heading appears.
     await waitFor(() => expect(document.title).toBe(`${title} · FitPlanner`))
-  })
-
-  it('shows what a planned section will do and when', async () => {
-    renderApp('/assistant', { auth: fakeAuth() })
-    await pageHeading('AI Fitness Assistant')
-
-    const main = within(screen.getByRole('main'))
-    expect(main.getByText('Arrives in Phase 10')).toBeInTheDocument()
-    expect(main.getByText(/high-protein breakfast/)).toBeInTheDocument()
   })
 })

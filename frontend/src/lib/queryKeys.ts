@@ -32,3 +32,5 @@ export const WORKOUTS_QUERY_KEY = ['workouts'] as const
 export const WORKOUT_PLAN_QUERY_KEY = ['workouts', 'plan'] as const
 /** Prefix of grocery list queries. */
 export const GROCERY_QUERY_KEY = ['grocery'] as const
+/** Prefix of assistant queries (status and remaining questions, history). */
+export const ASSISTANT_QUERY_KEY = ['assistant'] as const
