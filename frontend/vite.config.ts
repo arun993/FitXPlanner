@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
       css: false,
       restoreMocks: true,
       unstubGlobals: true,
+      // Long page tests (many clicks, lazy pages) can pass 5 s on a busy machine.
+      testTimeout: 15_000,
     },
   }
 })
