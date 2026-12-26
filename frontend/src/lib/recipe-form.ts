@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 import { crossFieldCheck, requiredNumber } from '@/lib/validation'
 import type { FoodDetail, RecipeInput } from '@/types/api'

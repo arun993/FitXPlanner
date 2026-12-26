@@ -57,6 +57,7 @@ EXPECTED_TABLES = {
     "grocery_lists",
     "grocery_items",
     "chat_history",
+    "rate_limit_events",
 }
 
 

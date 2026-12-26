@@ -11,6 +11,7 @@ from app.api.v1 import (
     foods,
     grocery,
     health,
+    internal,
     prices,
     profile,
     progress,
@@ -30,3 +31,4 @@ api_router.include_router(progress.router)
 api_router.include_router(workouts.router)
 api_router.include_router(grocery.router)
 api_router.include_router(assistant.router)
+api_router.include_router(internal.router)

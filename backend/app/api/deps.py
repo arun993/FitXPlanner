@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import Limiter
 from app.core.security import InvalidTokenError, decode_access_token
 from app.database.session import get_db
 from app.models import User
@@ -44,15 +44,22 @@ def get_current_user(
     return user
 
 
-def get_rate_limiter(request: Request) -> RateLimiter:
+def get_rate_limiter(request: Request) -> Limiter:
     return request.app.state.rate_limiter
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
-RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+RateLimiterDep = Annotated[Limiter, Depends(get_rate_limiter)]
 
 
 def client_ip(request: Request) -> str:
     """The caller's address. Behind nginx, Uvicorn's --proxy-headers fills it from
-    X-Forwarded-For (see backend/Dockerfile)."""
+    X-Forwarded-For (see backend/Dockerfile). On Vercel the edge network sets
+    X-Vercel-Forwarded-For (and X-Real-IP) to the visitor's address and overwrites any value
+    a client sends, so those are trusted there, and only there (D110)."""
+    if get_settings().on_vercel:
+        for header in ("x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"):
+            value = request.headers.get(header, "").split(",")[0].strip()
+            if value:
+                return value[:64]
     return request.client.host if request.client else "unknown"
