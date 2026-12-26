@@ -1,0 +1,138 @@
+@import 'tailwindcss';
+
+/* Class-based dark mode: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Tailwind turns each variable into utilities, e.g. --color-brand-600 ->
+ * bg-brand-600 / text-brand-600, --radius-card -> rounded-card, --shadow-card -> shadow-card.
+ *
+ * Contrast rules (WCAG AA, 4.5:1 for body text):
+ *   light theme: brand-700 for green text and primary buttons (white text);
+ *                brand-600 only for large accents (icons, bars, logo).
+ *   dark theme:  brand-300/400 for green text; brand-500 buttons use brand-950 text.
+ */
+@theme {
+  --font-sans:
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-brand-800: #065f46;
+  --color-brand-900: #064e3b;
+  --color-brand-950: #022c22;
+
+  /* Macro colours, reused by charts and progress bars. */
+  --color-protein: #3b82f6;
+  --color-carbs: #f59e0b;
+  --color-fat: #ef4444;
+  --color-fibre: #8b5cf6;
+
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-elevated: 0 16px 40px -12px rgb(16 24 40 / 0.25), 0 4px 10px -6px rgb(16 24 40 / 0.1);
+
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-dialog-in: dialog-in 180ms ease-out;
+  --animate-drawer-in: drawer-in 200ms ease-out;
+  --animate-toast-in: toast-in 200ms ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* Semantic surface tokens that switch with the theme: bg-surface, text-foreground, … */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-ring: var(--ring);
+}
+
+:root {
+  --background: #f5f7f6;
+  --surface: #ffffff;
+  --surface-muted: #f0f3f2;
+  --border: #e3e8e6;
+  --foreground: #101828;
+  --muted: #5b6472;
+  --ring: #059669;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0a0f0d;
+  --surface: #111816;
+  --surface-muted: #18211e;
+  --border: #24302c;
+  --foreground: #e8eeec;
+  --muted: #94a3a0;
+  --ring: #34d399;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  /* No page scrolling behind an open modal dialog or drawer. */
+  html:has(dialog[open]:modal) {
+    overflow: hidden;
+  }
+
+  dialog::backdrop {
+    background-color: rgb(3 7 5 / 0.55);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
