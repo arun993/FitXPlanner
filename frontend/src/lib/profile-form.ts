@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 import { crossFieldCheck, optionalNumber, requiredNumber } from '@/lib/validation'
 import type { Profile, ProfileUpdate } from '@/types/api'

@@ -6,14 +6,13 @@ Status legend: ✅ done · 🟡 in progress / partially verified · ⬜ pending
 
 ## Next session: start here
 
-Phases 1 to 9 are merged into `main` ([PR #1](https://github.com/arun993/FitXPlanner/pull/1)). Phase 10 is on branch `phase-10-ai-assistant` ([PR #2](https://github.com/arun993/FitXPlanner/pull/2)). Phases 1 to 10 are verified (see the verification log). **Phase 11 (hardening and deployment) is next**, on a new branch from `main` once PR #2 is merged.
+Phases 1 to 10 are merged into `main` (PRs #1 and #2). Phase 11 is on branch `phase-11-hardening-deployment` ([PR #3](https://github.com/arun993/FitXPlanner/pull/3)). **All 11 phases are built and verified** (see the verification log).
 
-What Phase 11 covers:
+What is left is outside the code:
 
-- `docker compose up --build` has never run, because the sandbox has no Docker (see Environment blockers). The images run `alembic upgrade head`, `seed_foods` and `seed_exercises` on start. Ask the user to run it on their machine and report what happens.
-- Data isolation is tested per feature; a single test that walks every user-owned endpoint with a second account would make it complete.
-- Security headers and a Content Security Policy for the nginx front end, a dependency audit (`pip-audit`, `npm audit`), demo seed data, and a final pass over the documentation.
-- The assistant has only been tried against a fake OpenAI-compatible provider, since the sandbox cannot reach real ones; try it with a real key outside the sandbox.
+- Deploy to Vercel and Neon by following [DEPLOYMENT.md](DEPLOYMENT.md), then walk through the app on the live address. Neither could be tried from the sandbox, which cannot reach Vercel, Neon or AI providers.
+- Try the assistant with a real provider key.
+- Report anything that fails; fixes go on a new branch from `main`.
 
 To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow the [sandbox recipe](#sandbox-recipe-postgresql-without-docker) under "Environment blockers". **Continue as guest** gives a signed-in session with a sample profile in one click; only 5 guests can start per hour from one address, so long browser runs restart the API between suites.
 
@@ -31,7 +30,7 @@ To run the stack inside the Kiro sandbox (no Docker, no root PostgreSQL), follow
 | 8 | Food diary, progress tracker, charts | ✅ Diary with targets, charts and plan logging; check-ins with goal completion, comparison and weekly and monthly summaries; 478 backend tests (253 integration tests also on PostgreSQL), 193 frontend tests, 17 checks in Chromium |
 | 9 | Workout planner, exercise library, grocery planner | ✅ Weekly plans for four splits from the goal, experience, equipment and time; 96 exercises with instructions; completed workouts; grocery lists from a saved plan with dishes as raw ingredients, buyable amounts and costs against the weekly budget; 721 backend tests (284 integration tests also on PostgreSQL), 211 frontend tests, 15 checks in Chromium |
 | 10 | AI fitness assistant (OpenAI-compatible, grounded in user data and food DB) | ✅ Answers grounded in the profile, targets, diary, plans, check-ins and database foods with their real values; key on the server; limits (fewer for guests); clear failures; conversation history; 749 backend tests (312 integration tests also on PostgreSQL), 217 frontend tests, 9 checks in Chromium against a fake provider |
-| 11 | Test hardening, security review, Docker deployment, documentation polish | ⬜ |
+| 11 | Test hardening, security review, Docker deployment, documentation polish | ✅ Vercel + Neon deployment (one project, two services), shared rate limits, daily clean-up cron, CSP, an isolation sweep over every user-owned endpoint, dependency audit with no known vulnerabilities, deployment guide; Docker Compose confirmed on Windows; 764 backend tests, 217 frontend tests |
 
 ## Phase deliverables
 
@@ -156,9 +155,13 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 - [x] The placeholder page for unbuilt sections is gone, since every section is now built
 
 ### Phase 11: Hardening and deployment
-- [ ] Data-isolation tests for every user-owned resource
-- [ ] Security headers, CSP, dependency audit
-- [ ] Docker Compose end-to-end run, demo seed data, final documentation
+- [x] Data isolation: `test_isolation.py` creates one record of every kind and checks that a second account gets 404 (or 422 for a food in a request body) on 30 requests, sees nothing in 11 lists, and leaves the owner's data unchanged; a meta-test fails when a new route with an id in its path is not covered
+- [x] Security headers and a Content-Security-Policy (`vercel.json`, `nginx.conf`), checked in Chromium on every page of the production build in both themes; Zod's `new Function` path turned off so no `unsafe-eval` is needed; `Cache-Control: no-store` on API answers
+- [x] Dependency audit: `pip-audit` (added to the dev requirements) and `npm audit` find no known vulnerabilities
+- [x] Docker Compose end-to-end run: done by the user on Windows (Docker Desktop), all three containers healthy and the assistant configured
+- [x] Free hosting on Vercel and Neon: `vercel.json` services, `backend/main.py`, database URLs as providers give them, serverless connections, database-backed rate limits (migration `236f354cef60`), Vercel client address, `python -m app.database.setup`, daily cron clean-up endpoint
+- [x] Documentation: `docs/DEPLOYMENT.md`, README, architecture §6.9, database
+- [x] Demo data: guest accounts are the demo (D116)
 
 ## Verification log
 
@@ -243,6 +246,14 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | 10 | `ruff`, `pyright`, `alembic check` | ✅ clean, no drift (no schema change in this phase) |
 | 10 | `npm test`, typecheck, lint, Prettier, build, audit | ✅ 217 passed in 35 files (assistant page 5, reply text 2); the page is an 11 kB chunk; 0 vulnerabilities |
 | 10 | Chromium against the real API and PostgreSQL: without a key, the "not set up" page; with a fake OpenAI-compatible provider on the sandbox (`AI_BASE_URL=http://127.0.0.1:8099/v1`): a suggested question gives a reply grounded in the profile with database values under it; Enter sends and the earlier turn goes with the question; the conversation survives a reload; a provider timeout (3 s) gives a clear message, keeps the question and is not counted; deleting the conversation keeps today's count; a guest's 5 questions an hour, then Send is off; the key appears in none of 16 API responses, the page or the API log; phone width in the dark theme | ✅ 9 checks; only the expected `503` for the simulated timeout; no other 5xx; no horizontal overflow at 390 px |
+| 11 | `pytest` (SQLite) / integration tests on PostgreSQL 16.16 | ✅ 764 / 327 passed: 4 isolation tests (30 requests from a second account, 11 lists, the owner unchanged, every parameterised route covered) and 11 deployment tests (provider URLs, Vercel settings, engine options for Neon's pooler, database limits shared between two limiter copies and sliding, the app counting guests and failed sign-ins in the database with Vercel's address header, forwarded headers ignored off Vercel, the clean-up endpoint's secret and what it removes, API headers) |
+| 11 | Migration `236f354cef60` on PostgreSQL: upgrade, `alembic check`, downgrade, upgrade, `alembic check`; `python -m app.database.setup` with a `postgresql://` URL as Neon gives it | ✅ no drift; setup applies migrations and reports 525 foods and 96 exercises unchanged on a second run |
+| 11 | `ruff`, `pyright`, `pip-audit -r requirements.txt`, `pip-audit -r requirements-dev.txt`, `npm audit` | ✅ clean; no known vulnerabilities |
+| 11 | `npm test`, typecheck, lint (now forbids importing `zod` directly), Prettier, build | ✅ 217 passed in 35 files |
+| 11 | Chromium on the production build (`vite preview`) with the Content-Security-Policy from `vercel.json`: sign in as a guest, generate and save a plan, then the dashboard, body analysis, calculator, prices, diary (with a chart), progress (with a chart), workouts, exercise library, grocery, assistant, profile and settings, in light and dark themes | ✅ no CSP violations and no console errors (after D112); the theme script runs |
+| 11 | The Phase 8, 9 and 10 browser suites again | ✅ 17, 15 and 9 checks pass |
+| 11 | `docker compose up --build` on the user's Windows machine | ✅ database, API and web server healthy; the API reports the assistant as configured |
+| 11 | Problems found while testing | ✅ Fixed: (1) the production build triggered 6 CSP violations: Zod 4 probes `new Function` for its fast path; it now runs `jitless` through `@/lib/zod`, and ESLint stops direct imports; (2) Alembic's logging set-up silenced the setup command's own messages; `alembic/env.py` keeps existing loggers |
 
 ## Environment blockers
 
@@ -252,6 +263,7 @@ A token is `{access_token, token_type: "bearer", expires_in}`. The client ends t
 | After the switch | The setting was changed to Common dependencies, but this session's sandbox still reports "connections access only"; the GitHub gateway answers "No user principal found" | Same as above | Code pushed to GitHub ([PR #1](https://github.com/arun993/FitXPlanner/pull/1), branch `phase-1-foundation`). Continue in a new session on that branch |
 | Phase 5 | USDA FoodData Central (`fdc.nal.usda.gov`, `api.nal.usda.gov`) is not reachable; the `ifct2017` packages became AGPL-3.0 | No direct FDC download; AGPL would bind the deployed server | ✅ Resolved without either: IFCT 2017 from the last MIT release of `@ifct2017/compositions` (2.0.9) and USDA SR28 from the MIT `fda-nutrient-database` package (D42) |
 | Phase 1 verification | Network mode is now Common dependencies, so PyPI and npm work. Docker is still unavailable, `/usr` is read-only, PostgreSQL refuses to run as root, and background processes end when each sandbox command ends | Servers must be started inside the same command that tests them | ✅ Resolved with the recipe below |
+| Phase 11 | The sandbox has no Docker and cannot reach Vercel or Neon | The Docker run and the hosted deployment could not be tried here | Docker Compose run by the user on Windows ✅; the Vercel and Neon steps are in DEPLOYMENT.md for the user |
 | Phase 10 | The sandbox cannot reach any AI provider (requests to OpenAI, Groq, OpenRouter and Gemini all fail) | The assistant could not be tried with a real model here | Tested against a fake OpenAI-compatible provider run on the sandbox; try a real key outside it (Phase 11) |
 
 ### Sandbox recipe: PostgreSQL without Docker
@@ -385,3 +397,13 @@ Then create the `fitplanner` and `fitplanner_test` databases once (`CREATE DATAB
 | D105 | Replies are rendered as text: paragraphs, lists and bold are parsed in the browser into elements, never inserted as HTML | A model's reply is untrusted text |
 | D106 | The placeholder page for sections not built yet, and each section's phase and planned features, are removed | Every section is built after Phase 10 |
 | D107 | The last 12 messages of the conversation, each cut at 1,500 characters, go with each question | Follow-up questions work ("and on rest days?") while the prompt stays small |
+| D108 | Free hosting is Vercel (Hobby) with Neon (free): one Vercel project with two services from `vercel.json`, the Vite app on the CDN and the FastAPI app as a Python function, `/api/...` routed to the API on the same address. Docker Compose stays for computers and servers | Compared with Render (the free database expires after 30 days and services take a minute to wake) and Oracle's free server (needs a card and server administration). Same origin, so no CORS on the hosted site |
+| D109 | Rate limits are counted in PostgreSQL (`rate_limit_events`) when the API runs as many short-lived copies (Vercel), each check and hit in its own short session; in memory elsewhere. `RATE_LIMIT_STORAGE=auto` chooses by the `VERCEL` variable | Memory counts would reset with every copy, so guest, sign-in and plan limits would not hold. Own sessions keep a counted failure when the request rolls back |
+| D110 | On Vercel the visitor's address comes from `X-Vercel-Forwarded-For` (then `X-Real-IP`, `X-Forwarded-For`); off Vercel these headers are ignored | Vercel's edge sets them and overwrites client values; anywhere else a client could invent them to dodge the per-address limits |
+| D111 | API answers carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and a referrer policy, from the API itself | They hold private data, and the headers then apply on every host |
+| D112 | The site's Content-Security-Policy allows scripts and connections only from itself, no `unsafe-eval` and no inline scripts (`style-src` allows inline styles for React's `style` props); `/api/` paths are exempt so Swagger UI at `/api/docs` works. Zod runs `jitless`, imported only through `@/lib/zod` | Verified page by page in the production build. Zod's eval probe was the only violation |
+| D113 | On Vercel, migrations and seed data are applied by `python -m app.database.setup`, run by the user against Neon (Docker can run it without installing Python), not during the build | A build that writes to the production database on every preview deployment is riskier, and Vercel's build environment for Python services is not documented for this |
+| D114 | A daily Vercel cron job (21:30 UTC, 03:00 in India) calls `GET /api/v1/internal/cleanup`, which answers 404 unless `Authorization: Bearer <CRON_SECRET>` matches a secret of at least 16 characters; it is left out of the API docs | Hobby cron jobs run at most once a day. Expired guests were already removed on new guest sign-ups; the job also removes old limit counts and deleted conversations |
+| D115 | One isolation test covers every user-owned endpoint and fails when a new route with an id is not in its table | Per-feature tests already existed; the sweep stops a new endpoint from skipping the check |
+| D116 | No separate demo data: "Continue as guest" gives anyone a private account with a sample profile, and the app makes plans from it in a click | A shared demo account could be changed by anyone |
+| D117 | On Vercel the API keeps no database connections between requests (NullPool), and psycopg keeps no prepared statements on Neon's pooler (hosts with `-pooler.`); connections time out after 10 s, enough for Neon to wake | Idle copies of the function would otherwise hold connections open; PgBouncer in transaction mode shares server connections between clients |

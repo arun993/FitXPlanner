@@ -14,7 +14,7 @@ from app.api.deps import (
 )
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError, RateLimitError
-from app.core.rate_limit import Limit, RateLimiter
+from app.core.rate_limit import Limit, Limiter
 from app.models import User
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -48,14 +48,14 @@ def _respond(user: User, settings: Settings) -> TokenResponse:
     return TokenResponse(access_token=token.token, expires_in=token.expires_in_seconds)
 
 
-def _enforce(limiter: RateLimiter, key: str, limit: Limit, message: str) -> None:
+def _enforce(limiter: Limiter, key: str, limit: Limit, message: str) -> None:
     wait = limiter.retry_after(key, limit)
     if wait:
         raise RateLimitError(message, retry_after_seconds=wait)
 
 
 def _sign_in(
-    db: DbSession, settings: Settings, limiter: RateLimiter, ip: str, email: str, password: str
+    db: DbSession, settings: Settings, limiter: Limiter, ip: str, email: str, password: str
 ) -> TokenResponse:
     ip_key = f"login-ip:{ip}"
     email_key = f"login-email:{auth_service.normalize_email(email)}"

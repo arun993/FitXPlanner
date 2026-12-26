@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 // Client-side checks for instant feedback. The API validates everything again.
 

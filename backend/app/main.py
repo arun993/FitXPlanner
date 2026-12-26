@@ -8,7 +8,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
@@ -16,6 +16,8 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import RateLimiter
+from app.database.rate_limits import DatabaseRateLimiter
+from app.database.session import get_session_factory
 from app.schemas.common import ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -71,7 +73,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     # One limiter per application instance, so each test app starts with fresh counts.
-    app.state.rate_limiter = RateLimiter()
+    # On Vercel the counts live in the database, shared by every copy of the API (D109).
+    app.state.rate_limiter = (
+        DatabaseRateLimiter(get_session_factory) if settings.limits_in_database else RateLimiter()
+    )
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):  # noqa: ANN001, ANN202
+        """API answers carry private data: never cache them, never sniff their type (D111)."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path.startswith(settings.api_v1_prefix):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)

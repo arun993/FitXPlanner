@@ -1,8 +1,8 @@
-"""In-memory sliding-window rate limiter (standard library only).
+"""Sliding-window rate limiting (standard library only).
 
-Counts live in the API process, which fits the single API process in docker-compose.yml.
-Several API processes would each keep their own counts; they would need a shared store such
-as Redis (see docs/ROADMAP.md, decision D33).
+`RateLimiter` counts in memory, which fits the single API process in docker-compose.yml.
+On hosts that run many short-lived copies of the API (Vercel), counts must be shared, so
+`app/database/rate_limits.py` keeps them in PostgreSQL (D109). Both follow `Limiter`.
 """
 
 import math
@@ -11,12 +11,23 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 
 @dataclass(frozen=True)
 class Limit:
     max_events: int
     window_seconds: float
+
+
+class Limiter(Protocol):
+    def retry_after(self, key: str, limit: Limit) -> int:
+        """Seconds until `key` may act again; 0 means it may act now. Records nothing."""
+        ...
+
+    def hit(self, key: str, limit: Limit) -> None: ...
+
+    def reset(self, key: str) -> None: ...
 
 
 class RateLimiter:

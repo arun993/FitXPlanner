@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 import { energyFromMacros, energyMatchesMacros } from '@/lib/foods'
 import { crossFieldCheck, optionalNumber, requiredNumber } from '@/lib/validation'
