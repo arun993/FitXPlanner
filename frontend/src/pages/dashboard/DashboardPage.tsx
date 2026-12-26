@@ -7,7 +7,6 @@ import { TodayIntakeCard } from '@/components/diary/TodayIntakeCard'
 import { TodaysPlanCard } from '@/components/diet/TodaysPlanCard'
 import { MacroSplit } from '@/components/body/MacroSplit'
 import { GoalSnapshotCard } from '@/components/progress/GoalSnapshotCard'
-import { Badge } from '@/components/ui/Badge'
 import { buttonVariants } from '@/components/ui/button-variants'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -141,9 +140,9 @@ export default function DashboardPage() {
         <h2 id="explore-heading" className="text-lg font-semibold tracking-tight">
           Explore FitPlanner
         </h2>
-        <p className="mt-1 text-sm text-muted">Each section opens up as its phase is built.</p>
+        <p className="mt-1 text-sm text-muted">Everything else FitPlanner can do for you.</p>
         <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {EXPLORE.map(({ id, path, label, summary, icon: Icon, phase }) => (
+          {EXPLORE.map(({ id, path, label, summary, icon: Icon }) => (
             <li key={id}>
               <Link
                 to={path}
@@ -161,7 +160,6 @@ export default function DashboardPage() {
                     />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{summary}</span>
-                  {phase > 9 && <Badge className="mt-3">Phase {phase}</Badge>}
                 </span>
               </Link>
             </li>

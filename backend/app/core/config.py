@@ -56,6 +56,9 @@ class Settings(DatabaseSettings):
     ai_temperature: float = Field(default=0.4, ge=0, le=2)
     ai_hourly_request_limit: int = Field(default=20, ge=1)
     ai_daily_request_limit: int = Field(default=100, ge=1)
+    # Guest accounts cost nothing to create, so they get fewer questions.
+    ai_guest_hourly_request_limit: int = Field(default=5, ge=1)
+    ai_guest_daily_request_limit: int = Field(default=20, ge=1)
     ai_max_message_chars: int = Field(default=2000, ge=100, le=8000)
 
     @model_validator(mode="after")

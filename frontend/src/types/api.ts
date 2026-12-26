@@ -865,3 +865,49 @@ export interface CustomGroceryItem {
   category_slug?: string | null
   estimated_cost_inr?: number | null
 }
+
+// --- AI assistant (backend/app/schemas/assistant.py) -------------------------------------
+
+export interface AssistantLimits {
+  hourly_limit: number
+  hourly_remaining: number
+  daily_limit: number
+  daily_remaining: number
+}
+
+/** GET /assistant/status */
+export interface AssistantStatus {
+  /** False until the server has an AI_API_KEY. */
+  configured: boolean
+  model: string | null
+  limits: AssistantLimits
+  max_message_chars: number
+  disclaimer: string
+}
+
+export interface AssistantMessage {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+/** A database food the reply names, with its real values. */
+export interface MentionedFood {
+  id: number
+  name: string
+  serving: string
+  per_serving: PlanNutrients
+  cost_per_serving_inr: number | null
+  fits_you: boolean | null
+}
+
+/** POST /assistant/chat */
+export interface AssistantReply {
+  message: AssistantMessage
+  reply: AssistantMessage
+  foods: MentionedFood[]
+  /** What the assistant was told about the user. */
+  used: string[]
+  limits: AssistantLimits
+}
