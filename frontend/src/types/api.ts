@@ -664,3 +664,204 @@ export interface ProgressSummary {
   weeks: PeriodSummary[]
   months: PeriodSummary[]
 }
+
+// --- Workouts (backend/app/schemas/workout.py) -------------------------------------------
+
+export type SplitType = 'full_body' | 'upper_lower' | 'push_pull_legs' | 'beginner'
+export type Equipment =
+  | 'bodyweight'
+  | 'dumbbell'
+  | 'barbell'
+  | 'bench'
+  | 'machine'
+  | 'cable'
+  | 'resistance_band'
+  | 'kettlebell'
+  | 'pull_up_bar'
+export type MuscleGroup =
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'biceps'
+  | 'triceps'
+  | 'forearms'
+  | 'quadriceps'
+  | 'hamstrings'
+  | 'glutes'
+  | 'calves'
+  | 'core'
+  | 'full_body'
+export type MovementPattern =
+  | 'horizontal_push'
+  | 'vertical_push'
+  | 'horizontal_pull'
+  | 'vertical_pull'
+  | 'squat'
+  | 'hinge'
+  | 'lunge'
+  | 'isolation'
+  | 'core'
+  | 'cardio'
+
+export interface Exercise {
+  id: number
+  slug: string
+  name: string
+  primary_muscle: MuscleGroup
+  secondary_muscles: string | null
+  /** The main piece, for grouping. */
+  equipment: Equipment
+  /** Everything it needs; empty for bodyweight. */
+  needs: Equipment[]
+  movement_pattern: MovementPattern
+  difficulty: ExperienceLevel
+  is_compound: boolean
+  /** Held for a time: the plan's reps are seconds. */
+  is_timed: boolean
+  /** Reps are for each side. */
+  is_unilateral: boolean
+  steps: string[]
+  tips: string | null
+}
+
+export interface ExerciseList {
+  items: Exercise[]
+  total: number
+}
+
+export interface ExerciseFilters {
+  muscle?: MuscleGroup
+  equipment?: Equipment[]
+  difficulty?: ExperienceLevel
+  q?: string
+}
+
+/** POST /workouts/generate */
+export interface GenerateWorkoutRequest {
+  split: SplitType | 'recommended'
+  days_per_week: number
+  session_duration_min: number
+  equipment: Equipment[]
+}
+
+export interface PlannedExercise {
+  id: number
+  position: number
+  exercise: Exercise
+  sets: number
+  reps_min: number
+  reps_max: number
+  unit: 'reps' | 'seconds'
+  rest_seconds: number
+  notes: string | null
+}
+
+export interface WorkoutDay {
+  id: number
+  day_number: number
+  title: string
+  focus: string
+  /** 0 is Monday. */
+  suggested_weekday: number
+  estimated_minutes: number
+  exercises: PlannedExercise[]
+}
+
+/** GET /workouts */
+export interface WorkoutPlan {
+  id: number
+  name: string
+  split_type: SplitType
+  fitness_goal: FitnessGoal
+  experience: ExperienceLevel
+  days_per_week: number
+  session_duration_min: number
+  equipment: Equipment[]
+  /** What the plan could not include, and why. */
+  notes: string[]
+  /** Safety notes; the first says it is not medical advice. */
+  cautions: string[]
+  profile_changed: boolean
+  created_at: string
+  days: WorkoutDay[]
+}
+
+export interface WorkoutSession {
+  id: number
+  workout_plan_id: number | null
+  plan_day_id: number | null
+  session_date: LocalDate
+  title: string
+  duration_min: number | null
+  notes: string | null
+  completed_at: string
+}
+
+export interface WorkoutSessionList {
+  items: WorkoutSession[]
+  total: number
+}
+
+// --- Grocery (backend/app/schemas/grocery.py) --------------------------------------------
+
+export type GroceryUnit = 'g' | 'kg' | 'ml' | 'l' | 'piece' | 'pack'
+
+export interface GroceryItem {
+  id: number
+  name: string
+  /** Null for items the user typed in. */
+  food_id: number | null
+  category: { slug: string; name: string } | null
+  quantity: number
+  unit: GroceryUnit
+  /** Units this item's quantity can be given in. */
+  units: GroceryUnit[]
+  estimated_cost_inr: number | null
+  is_purchased: boolean
+  is_custom: boolean
+}
+
+export interface GroceryTotals {
+  is_estimate: true
+  estimated_total_inr: number
+  purchased_inr: number
+  to_buy_inr: number
+  /** Negative when over the budget. */
+  remaining_budget_inr: number
+  unpriced_items: number
+}
+
+/** GET /grocery, and every change to a list. */
+export interface GroceryList {
+  id: number
+  name: string
+  week_start: LocalDate
+  week_end: LocalDate
+  days: number
+  diet_plan_id: number | null
+  diet_plan_name: string | null
+  weekly_budget_inr: number
+  totals: GroceryTotals
+  cost_basis: string
+  items: GroceryItem[]
+  created_at: string
+  updated_at: string
+}
+
+export interface GroceryItemUpdate {
+  quantity: number
+  unit: GroceryUnit
+  is_purchased: boolean
+  name?: string | null
+  category_slug?: string | null
+  estimated_cost_inr?: number | null
+}
+
+export interface CustomGroceryItem {
+  list_id: number
+  name: string
+  quantity: number
+  unit: GroceryUnit
+  category_slug?: string | null
+  estimated_cost_inr?: number | null
+}

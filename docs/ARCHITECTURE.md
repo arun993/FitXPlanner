@@ -210,7 +210,24 @@ Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved
 - **Progress maths** (`app/calculators/progress.py`, standard library only). Goal completion is the share of the distance from the first check-in to the target weight covered so far, clamped to 0–100 %; a target within 0.5 kg of the start means keeping the weight, on target within 1 kg (D79). Weekly (Monday) and monthly summaries give the average weight, the change from the last check-in before the period, and the diary's average calories and protein over logged days (D83).
 - **Charts** use Recharts, loaded only by the diary and progress pages. Every chart's numbers are also on the page as text: captions, the 7-day buttons and the history list (D85).
 
-### 6.6 AI assistant grounding (Phase 10)
+### 6.6 Workout plans (Phase 9)
+
+- **Inputs.** The goal and experience come from the profile; the days per week (1 to 6), session length, equipment and split come with the request and are stored on the plan (D87). Bodyweight exercises are always available.
+- **Split** (`app/calculators/workout.py`). Recommended: beginner full body for beginners on up to 3 days (upper/lower on 4 or more), otherwise full body on 1 to 3 days, upper/lower on 4 and push/pull/legs on 5 or 6. A chosen split must suit the days: push/pull/legs 3, 5 or 6, upper/lower 2 to 6, the full-body splits 1 to 4 (D89).
+- **Days and slots.** Each day template is an ordered list of movement slots: squat, hip hinge, chest press, row, overhead press, vertical pull, then lunges, core and smaller muscles. A slot takes the best exercise the user can do: compound lifts for main slots; experienced lifters get easier versions (knee push-ups) only when nothing else fits; then the equipment the level is steered towards (machines and dumbbells for beginners, free weights for experienced lifters), then the user's level. A slot that comes back on a later day takes the next exercise in its list, and with weights available the rotation stays among weighted exercises (D88).
+- **Sets, reps and rest** follow the goal and experience, simplified from the ACSM 2009 position stand on resistance training: for muscle building and weight gain 4 × 6–10 with 2 minutes' rest for compound lifts and 3 × 10–15 with 60 s for isolation; for weight loss 10–15 reps with 45–60 s; for general fitness and maintenance 3 × 8–12 with 90 s. Beginners usually do a set less. Holds such as planks are timed (D90).
+- **Time.** A session is a warm-up (5 minutes, 3 under 30 minutes) plus, for each exercise, a minute to set up and its sets of work (about 3 s a rep) and rest. Slots are added while the estimate fits, with 3 to 8 exercises a day; a short session uses at most 2 sets and 60 s of rest. Weight-loss plans end with a conditioning exercise when there is time. The plan notes an exercise it left out for lack of equipment (and the single piece that would add it) when there was time for it.
+- **Safety.** A medical condition or pregnancy keeps exercises to beginner level, and under-18s get no advanced lifts; the plan always says it is general guidance, not medical or rehabilitation advice (D91).
+- **Completed workouts.** One per plan day per local date; they keep the day's title when a new plan replaces the old one (D86, D93).
+
+### 6.7 Grocery lists (Phase 9)
+
+- **What to buy** (`app/calculators/grocery.py`). The plan's foods for 7 days; a dish (cooked rice, a user's recipe) becomes its raw ingredients, scaled by its cooked weight and expanded again for dishes inside dishes (D94).
+- **Buying units.** From the food's price label: milk and oil by the half litre, eggs by the piece, bread by the 400 g loaf, everything else by weight, rounded up to 10 g under 100 g, 50 g under 1 kg and 0.1 kg above.
+- **Costs** are worked out when the list is read, through the user's price book, so a price set on the Your prices page changes the list; items the user adds keep the cost they gave. The totals compare the estimate with the daily budget × 7 and split it into bought and still to buy (D95).
+- **Making a list again** for the same week keeps the items the user added and the foods marked as bought (D96).
+
+### 6.8 AI assistant grounding (Phase 10)
 
 Each request sends the model a system prompt with the scope and safety rules, a compact user context (profile, targets, today's intake, active plan summary), and a short list of relevant foods from the database with their real values and prices. That list comes from keyword matches plus the top protein-per-₹ foods for the user's diet type. The model is told to use only these numbers. Provider errors, timeouts and missing configuration become clear messages instead of crashes.
 

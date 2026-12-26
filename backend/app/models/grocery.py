@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, Numeric, String, false, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,6 +11,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.enums import GroceryUnit
 from app.database.base import Base
 from app.models.mixins import TimestampMixin, enum_column
+
+if TYPE_CHECKING:
+    from app.models.diet import DietPlan
+    from app.models.food import FoodCategory, FoodItem
 
 
 class GroceryList(TimestampMixin, Base):
@@ -29,6 +34,7 @@ class GroceryList(TimestampMixin, Base):
     week_start: Mapped[date]
     weekly_budget_inr: Mapped[float] = mapped_column(Numeric(10, 2, asdecimal=False))
 
+    diet_plan: Mapped[DietPlan | None] = relationship()
     items: Mapped[list[GroceryItem]] = relationship(
         back_populates="grocery_list",
         cascade="all, delete-orphan",
@@ -66,3 +72,5 @@ class GroceryItem(TimestampMixin, Base):
     position: Mapped[int] = mapped_column(default=0, server_default=text("0"))
 
     grocery_list: Mapped[GroceryList] = relationship(back_populates="items")
+    food_item: Mapped[FoodItem | None] = relationship()
+    category: Mapped[FoodCategory | None] = relationship()

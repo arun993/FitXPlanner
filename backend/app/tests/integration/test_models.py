@@ -48,6 +48,7 @@ EXPECTED_TABLES = {
     "diet_meal_items",
     "food_diary",
     "exercises",
+    "exercise_equipment",
     "workout_plans",
     "workout_plan_days",
     "workout_plan_exercises",

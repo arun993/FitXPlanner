@@ -16,6 +16,7 @@ from app.models.progress import ProgressRecord
 from app.models.user import User, UserAllergy, UserFoodPreference, UserProfile
 from app.models.workout import (
     Exercise,
+    ExerciseEquipment,
     WorkoutPlan,
     WorkoutPlanDay,
     WorkoutPlanExercise,
@@ -28,6 +29,7 @@ __all__ = [
     "DietMealItem",
     "DietPlan",
     "Exercise",
+    "ExerciseEquipment",
     "FoodAllergen",
     "FoodCategory",
     "FoodDiaryEntry",

@@ -27,3 +27,8 @@ export function diaryDayQueryKey(date: string) {
 }
 /** Prefix of progress queries (history, summary). The summary also uses the diary. */
 export const PROGRESS_QUERY_KEY = ['progress'] as const
+/** Prefix of workout queries (the plan, completed workouts, the exercise library). */
+export const WORKOUTS_QUERY_KEY = ['workouts'] as const
+export const WORKOUT_PLAN_QUERY_KEY = ['workouts', 'plan'] as const
+/** Prefix of grocery list queries. */
+export const GROCERY_QUERY_KEY = ['grocery'] as const

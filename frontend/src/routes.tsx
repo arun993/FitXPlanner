@@ -20,7 +20,7 @@ function lazyPage(load: () => Promise<{ default: ComponentType }>): Pick<RouteOb
 }
 
 /** Sections whose pages are built in later phases; each shows its planned features for now. */
-const PLANNED: SectionId[] = ['workouts', 'grocery', 'assistant']
+const PLANNED: SectionId[] = ['assistant']
 
 const plannedRoutes: RouteObject[] = PLANNED.map((id) => {
   const section = getSection(id)
@@ -115,6 +115,19 @@ export const routes: RouteObject[] = [
                   {
                     path: 'progress',
                     ...lazyPage(() => import('@/pages/progress/ProgressPage')),
+                  },
+                  {
+                    path: 'workouts',
+                    ...lazyPage(() => import('@/pages/workouts/WorkoutPlannerPage')),
+                  },
+                  // Under /workouts, so the Workout Planner item stays highlighted.
+                  {
+                    path: 'workouts/exercises',
+                    ...lazyPage(() => import('@/pages/workouts/ExerciseLibraryPage')),
+                  },
+                  {
+                    path: 'grocery',
+                    ...lazyPage(() => import('@/pages/grocery/GroceryPlannerPage')),
                   },
                   ...plannedRoutes,
                   { path: 'settings', ...lazyPage(() => import('@/pages/settings/SettingsPage')) },

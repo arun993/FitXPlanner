@@ -20,4 +20,4 @@ EXPOSE 8000
 # Apply pending migrations, load the food catalog (idempotent, about a second), then serve.
 # The API is only reachable through the nginx container on the private Compose network, so
 # forwarded headers from it are trusted.
-CMD ["sh", "-c", "alembic upgrade head && python -m app.database.seed_foods && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && python -m app.database.seed_foods && python -m app.database.seed_exercises && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]

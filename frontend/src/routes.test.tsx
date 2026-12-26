@@ -108,11 +108,11 @@ describe('sections', () => {
   })
 
   it('shows what a planned section will do and when', async () => {
-    renderApp('/workouts', { auth: fakeAuth() })
-    await pageHeading('Workout Planner')
+    renderApp('/assistant', { auth: fakeAuth() })
+    await pageHeading('AI Fitness Assistant')
 
     const main = within(screen.getByRole('main'))
-    expect(main.getByText('Arrives in Phase 9')).toBeInTheDocument()
-    expect(main.getByText(/Push\/Pull\/Legs/)).toBeInTheDocument()
+    expect(main.getByText('Arrives in Phase 10')).toBeInTheDocument()
+    expect(main.getByText(/high-protein breakfast/)).toBeInTheDocument()
   })
 })

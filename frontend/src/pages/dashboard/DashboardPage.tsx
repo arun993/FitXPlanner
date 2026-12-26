@@ -161,7 +161,7 @@ export default function DashboardPage() {
                     />
                   </span>
                   <span className="mt-1 block text-sm text-muted">{summary}</span>
-                  {phase > 8 && <Badge className="mt-3">Phase {phase}</Badge>}
+                  {phase > 9 && <Badge className="mt-3">Phase {phase}</Badge>}
                 </span>
               </Link>
             </li>

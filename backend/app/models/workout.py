@@ -1,6 +1,7 @@
 """Exercise library, generated workout plans and completed sessions.
 
 workout_plans 1─* workout_plan_days 1─* workout_plan_exercises *─1 exercises
+exercises 1─* exercise_equipment (everything an exercise needs, e.g. dumbbells and a bench)
 """
 
 from __future__ import annotations
@@ -42,15 +43,37 @@ class Exercise(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     primary_muscle: Mapped[MuscleGroup] = enum_column(MuscleGroup, "primary_muscle", index=True)
     secondary_muscles: Mapped[str | None] = mapped_column(String(200))  # display text only
+    # The main piece, for grouping the library; `needs` lists everything required.
     equipment: Mapped[Equipment] = enum_column(Equipment, "equipment")
     movement_pattern: Mapped[MovementPattern] = enum_column(MovementPattern, "movement_pattern")
     difficulty: Mapped[ExperienceLevel] = enum_column(ExperienceLevel, "difficulty")
     is_compound: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Timed holds (e.g. plank): the plan's reps columns are seconds.
     is_timed: Mapped[bool] = mapped_column(default=False, server_default=false())
-    instructions: Mapped[str] = mapped_column(Text)
+    # Reps are for each side (one-arm rows, lunges).
+    is_unilateral: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # An easier version for building up to another exercise (knee push-up).
+    is_regression: Mapped[bool] = mapped_column(default=False, server_default=false())
+    instructions: Mapped[str] = mapped_column(Text)  # one step per line
     tips: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+
+    needs: Mapped[list[ExerciseEquipment]] = relationship(
+        back_populates="exercise", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class ExerciseEquipment(Base):
+    """One piece of equipment an exercise needs. Bodyweight exercises need none."""
+
+    __tablename__ = "exercise_equipment"
+
+    exercise_id: Mapped[int] = mapped_column(
+        ForeignKey("exercises.id", ondelete="CASCADE"), primary_key=True
+    )
+    equipment: Mapped[Equipment] = enum_column(Equipment, "equipment", primary_key=True)
+
+    exercise: Mapped[Exercise] = relationship(back_populates="needs")
 
 
 class WorkoutPlan(TimestampMixin, Base):
@@ -77,6 +100,8 @@ class WorkoutPlan(TimestampMixin, Base):
     session_duration_min: Mapped[int]
     # Snapshot of the equipment the plan was generated for (never queried relationally).
     equipment: Mapped[list[str]] = mapped_column(PortableJSON, default=list)
+    # What the generator could not do, e.g. no pulling exercise for the equipment (a snapshot).
+    notes: Mapped[list[str]] = mapped_column(PortableJSON, default=list, server_default="[]")
     is_active: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     days: Mapped[list[WorkoutPlanDay]] = relationship(

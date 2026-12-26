@@ -1,10 +1,14 @@
 import '@testing-library/jest-dom/vitest'
 
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 
 import { session } from '@/lib/session'
 import { mockApi } from '@/test/mock-api'
+
+// Lazy pages load their code on first render; under a full parallel run that can take
+// longer than the default 1 s that findBy* queries wait.
+configure({ asyncUtilTimeout: 3000 })
 
 // No test reaches the network: unmocked API calls answer 404. Tests mock what they need.
 beforeEach(() => {

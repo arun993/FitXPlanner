@@ -1,6 +1,6 @@
 # FitPlanner Database Design
 
-PostgreSQL 16 is the target. The schema is defined by the SQLAlchemy models in `backend/app/models/`, and Alembic migrations in `backend/alembic/versions/` change it over time. The 23 tables are the 16 required by the specification plus 7 that keep it normalised (marked ➕).
+PostgreSQL 16 is the target. The schema is defined by the SQLAlchemy models in `backend/app/models/`, and Alembic migrations in `backend/alembic/versions/` change it over time. The 24 tables are the 16 required by the specification plus 8 that keep it normalised (marked ➕).
 
 ## 1. Entity-relationship diagram
 
@@ -35,6 +35,7 @@ erDiagram
     workout_plans ||--|{ workout_plan_days : "schedules"
     workout_plan_days ||--|{ workout_plan_exercises : "prescribes"
     exercises ||--o{ workout_plan_exercises : "used in"
+    exercises ||--o{ exercise_equipment : "needs"
     workout_plans |o--o{ workout_sessions : "tracked by"
     workout_plan_days |o--o{ workout_sessions : "completed as"
 
@@ -191,8 +192,9 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 
 | Table | Purpose | Keys and constraints |
 |---|---|---|
-| **exercises** | Exercise library | `slug` and `name` unique; index on `primary_muscle` |
-| **workout_plans** | Generated programme | **Partial unique index** on `user_id` WHERE `is_active`; days 1–7; duration 15–180 min; `equipment` JSON snapshot |
+| **exercises** | Exercise library (96 exercises, seeded) | `slug` and `name` unique; index on `primary_muscle`; `equipment` is the main piece for grouping; `is_timed`, `is_unilateral` (reps for each side), `is_regression` (an easier version, such as knee push-ups) |
+| ➕ **exercise_equipment** | Everything an exercise needs (dumbbells and a bench for a dumbbell bench press) | PK (`exercise_id`, `equipment`); none for bodyweight exercises. The generator keeps exercises whose needs are all in the user's equipment |
+| **workout_plans** | Generated programme | **Partial unique index** on `user_id` WHERE `is_active`; days 1–7; duration 15–180 min; `equipment` and `notes` (what the generator left out, and why) JSON snapshots. A new plan replaces the old one (D86) |
 | ➕ **workout_plan_days** | Day N of a plan | UNIQUE (`workout_plan_id`, `day_number`); day 1–7 |
 | ➕ **workout_plan_exercises** | Sets, reps and rest for an exercise on a day | sets 1–10; 1 ≤ reps_min ≤ reps_max ≤ 300; rest 0–600 s |
 | **workout_sessions** | Completed workouts | Index (`user_id`, `session_date`); UNIQUE (`user_id`, `plan_day_id`, `session_date`) prevents double completion |
@@ -202,8 +204,8 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 
 | Table | Purpose | Keys and constraints |
 |---|---|---|
-| **grocery_lists** | Weekly list | Index (`user_id`, `week_start`); budget ≥ 0 |
-| **grocery_items** | Line items, generated or custom | Index on `grocery_list_id`, `food_item_id`; quantity > 0; cost ≥ 0 or NULL |
+| **grocery_lists** | Weekly list | Index (`user_id`, `week_start`); budget ≥ 0 (the daily budget × 7 when made). One list per week; the 12 latest weeks are kept (D96) |
+| **grocery_items** | Line items, generated or custom | Index on `grocery_list_id`, `food_item_id`; quantity > 0; cost ≥ 0 or NULL. `estimated_cost_inr` is the user's own cost for items they added; foods are priced when the list is read (D95) |
 | **chat_history** | Assistant messages; also used to count requests for rate limits | Index (`user_id`, `created_at`) |
 
 ## 4. Design decisions
@@ -224,6 +226,8 @@ Multi-valued attributes that *are* queried (allergies, food likes and dislikes) 
 **Diet class.** Each food stores the most restrictive diet that permits it. With the order vegan (0) < vegetarian (1) < eggetarian (2) < non-vegetarian (3), a food is allowed when its rank is less than or equal to the user's.
 
 **Food catalog.** System foods are loaded by `python -m app.database.seed_foods` from CSV extracts of IFCT 2017 and USDA SR28 committed in `backend/app/data/foods/` (`SOURCES.md` there gives the citations, licences, conversion rules and exclusions). The seed matches rows by `slug`, so it can run on every start: it applies changes, deactivates system foods that leave the catalog (they stay for history) and recomputes users' recipes that use a changed food. A recipe is a `food_items` row with `kind = 'recipe'` whose per-100 g values are computed from its ingredients and stored, so search and the calculator read one row.
+
+**Exercise library.** Exercises are loaded by `python -m app.database.seed_exercises` from `backend/app/data/exercises.py`, also on every container start. It matches rows by `slug`, applies changes and deactivates exercises that leave the library, because plans may still refer to them.
 
 ## 5. Data isolation
 
