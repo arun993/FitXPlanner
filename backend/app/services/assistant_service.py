@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.enums import ChatRole
 from app.core.exceptions import DomainValidationError, RateLimitError, ServiceUnavailableError
-from app.core.rate_limit import Limit, RateLimiter
+from app.core.rate_limit import Limit, Limiter
 from app.models import ChatMessage, FoodItem, User
 from app.schemas.assistant import (
     AssistantLimits,
@@ -147,7 +147,7 @@ def usage(db: Session, user: User, settings: Settings, now: datetime | None = No
     return Usage(hourly, daily, [m for m in asked if m > now - HOUR], asked)
 
 
-def _check_limits(usage_now: Usage, user: User, limiter: RateLimiter, now: datetime) -> None:
+def _check_limits(usage_now: Usage, user: User, limiter: Limiter, now: datetime) -> None:
     def wait(oldest: datetime, window: timedelta) -> int:
         return max(1, math.ceil((oldest + window - now).total_seconds()))
 
@@ -278,7 +278,7 @@ def chat(
     user: User,
     settings: Settings,
     client: AIClient,
-    limiter: RateLimiter,
+    limiter: Limiter,
     body: ChatRequest,
 ) -> ChatResponse:
     if not client.configured:

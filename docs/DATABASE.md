@@ -1,6 +1,6 @@
 # FitPlanner Database Design
 
-PostgreSQL 16 is the target. The schema is defined by the SQLAlchemy models in `backend/app/models/`, and Alembic migrations in `backend/alembic/versions/` change it over time. The 24 tables are the 16 required by the specification plus 8 that keep it normalised (marked ➕).
+PostgreSQL 16 is the target. The schema is defined by the SQLAlchemy models in `backend/app/models/`, and Alembic migrations in `backend/alembic/versions/` change it over time. The 25 tables are the 16 required by the specification, 8 that keep it normalised (marked ➕) and `rate_limit_events` for hosting.
 
 ## 1. Entity-relationship diagram
 
@@ -206,6 +206,7 @@ Every table has an integer primary key unless noted. Every `user_id` column is `
 |---|---|---|
 | **grocery_lists** | Weekly list | Index (`user_id`, `week_start`); budget ≥ 0 (the daily budget × 7 when made). One list per week; the 12 latest weeks are kept (D96) |
 | **grocery_items** | Line items, generated or custom | Index on `grocery_list_id`, `food_item_id`; quantity > 0; cost ≥ 0 or NULL. `estimated_cost_inr` is the user's own cost for items they added; foods are priced when the list is read (D95) |
+| **rate_limit_events** | Counted actions (sign-ins, new guests, plans generated) when limits are shared by many copies of the API (Vercel) | Index (`key`, `created_at`) and on `created_at`; rows older than a day are deleted by the daily clean-up (D109) |
 | **chat_history** | Assistant messages; also used to count requests for rate limits | Index (`user_id`, `created_at`). A question and its answer are saved together; deleting the conversation empties their text, and the empty questions stay a day so they still count (D103); 200 messages are kept per user |
 
 ## 4. Design decisions

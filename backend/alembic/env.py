@@ -11,7 +11,8 @@ from app.database.base import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep loggers that already exist (app.database.setup runs migrations in-process).
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # configparser treats "%" as interpolation, so escape it (passwords may contain it).
 config.set_main_option("sqlalchemy.url", DatabaseSettings().database_url.replace("%", "%%"))

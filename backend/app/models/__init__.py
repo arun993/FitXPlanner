@@ -13,6 +13,7 @@ from app.models.food import (
 )
 from app.models.grocery import GroceryItem, GroceryList
 from app.models.progress import ProgressRecord
+from app.models.rate_limit import RateLimitEvent
 from app.models.user import User, UserAllergy, UserFoodPreference, UserProfile
 from app.models.workout import (
     Exercise,
@@ -37,6 +38,7 @@ __all__ = [
     "GroceryItem",
     "GroceryList",
     "ProgressRecord",
+    "RateLimitEvent",
     "Recipe",
     "RecipeIngredient",
     "User",

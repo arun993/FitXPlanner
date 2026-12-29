@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 import { addDays, isLocalDate, todayLocal } from '@/lib/dates'
 import { formatNumber } from '@/lib/format'

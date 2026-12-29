@@ -237,6 +237,13 @@ Endpoints: `POST /diet/generate` (optional `seed`), `GET /diet/current` (`?saved
 - **Limits.** 20 questions an hour and 100 a day per account, 5 and 20 per guest (settings), counted from saved questions, plus at most 6 a minute in memory (D102).
 - **Display.** Replies are shown as text: paragraphs, lists and bold are parsed in the browser, never inserted as HTML (D105).
 
+### 6.9 Hosting (Phase 11)
+
+- **Two ways to run it.** Docker Compose (PostgreSQL, the API behind nginx) for a computer or server, and Vercel with Neon for free hosting ([DEPLOYMENT.md](DEPLOYMENT.md)). On Vercel, `vercel.json` defines two services in one project: the Vite build on the CDN and the FastAPI app (`backend/main.py`) as a Python function; `/api/...` is routed to the API, everything else to the app, with an `index.html` fallback for client-side routes (D108).
+- **Serverless differences**, switched on automatically when `VERCEL` is set: rate limits are counted in PostgreSQL (`rate_limit_events`), because each request may run in a different copy of the API (D109); database connections are opened per request, and psycopg keeps no prepared statements on Neon's pooler (D117); the visitor's address comes from `X-Vercel-Forwarded-For`, which only Vercel can set (D110).
+- **Set-up and upkeep.** `python -m app.database.setup` applies migrations and loads the foods and exercises; it is run once from the user's computer against Neon (D113). A daily Vercel cron job calls `GET /api/v1/internal/cleanup` with `CRON_SECRET`, which removes expired guests, old limit counts and deleted conversations (D114).
+- **Headers.** The site sends a Content-Security-Policy without `unsafe-eval` or inline scripts (`vercel.json` and `nginx.conf`), so Zod runs without its `new Function` fast path (D112). API answers carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` (D111).
+
 ## 7. Dependencies
 
 ### Backend (Python 3.11+)

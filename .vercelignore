@@ -1,0 +1,9 @@
+# Not needed on Vercel (keeps CLI uploads small; Git deployments ignore untracked files anyway).
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+frontend/dist
+docs
+.kiro

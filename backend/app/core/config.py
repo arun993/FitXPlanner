@@ -5,6 +5,7 @@ Nothing secret has a default value, so a misconfigured deployment fails at start
 instead of running with a guessable key.
 """
 
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -25,6 +26,17 @@ class DatabaseSettings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://fitplanner:fitplanner@localhost:5432/fitplanner"
     database_echo: bool = False
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        """Accept the URLs hosting providers hand out ("postgres://..." or "postgresql://...",
+        as Neon's console shows them) and use the psycopg 3 driver for them."""
+        value = value.strip()
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
 
 
 class Settings(DatabaseSettings):
@@ -61,6 +73,15 @@ class Settings(DatabaseSettings):
     ai_guest_daily_request_limit: int = Field(default=20, ge=1)
     ai_max_message_chars: int = Field(default=2000, ge=100, le=8000)
 
+    # --- Hosting -----------------------------------------------------------------
+    # "auto": Vercel (which sets VERCEL=1) runs many short-lived copies of the API, so rate
+    # limits are counted in the database there and connections are not kept between
+    # requests. Elsewhere (Docker, local) one long-running process counts in memory.
+    rate_limit_storage: Literal["auto", "memory", "database"] = "auto"
+    database_pool: Literal["auto", "queue", "null"] = "auto"
+    # Vercel Cron sends "Authorization: Bearer <CRON_SECRET>" to the clean-up endpoint.
+    cron_secret: SecretStr | None = None
+
     @model_validator(mode="after")
     def _require_strong_secret(self) -> "Settings":
         # RFC 7518 §3.2: an HMAC key must be at least as long as the hash output.
@@ -88,6 +109,26 @@ class Settings(DatabaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def on_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL"))
+
+    @property
+    def limits_in_database(self) -> bool:
+        if self.rate_limit_storage == "auto":
+            return self.on_vercel
+        return self.rate_limit_storage == "database"
+
+    @property
+    def keep_db_connections(self) -> bool:
+        if self.database_pool == "auto":
+            return not self.on_vercel
+        return self.database_pool == "queue"
+
+    @property
+    def cron_enabled(self) -> bool:
+        return self.cron_secret is not None and len(self.cron_secret.get_secret_value()) >= 16
 
 
 @lru_cache

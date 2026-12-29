@@ -20,6 +20,7 @@ Development is in phases; see [docs/ROADMAP.md](docs/ROADMAP.md) for completed a
 - **Phase 8 (food diary and progress tracker)** is complete: the Food Diary logs foods to each meal of a day, in grams or servings, and shows calories eaten and left, protein, carbohydrates, fat and fibre against the targets, where the calories came from, and the last seven days as a chart. Entries can be changed, moved to another meal or removed, past days can be opened from a date picker, and the saved diet plan can be logged in one click, meal by meal or the whole day. The Progress Tracker records weight, waist, chest, arm, hip and body fat, charts them over time against the target weight, shows goal completion, compares any two check-ins, and summarises each week and month with the average weight and the calories logged. The newest check-in also updates the profile's weight, so the targets follow it. The dashboard shows today's intake and the weight goal.
 - **Phase 9 (workout planner and grocery planner)** is complete: the Workout Planner makes a weekly plan (Push/Pull/Legs, Upper/Lower, Full body or a beginner routine) from the goal and experience in the profile and the days, session length and equipment the user chooses. Each exercise shows its target muscle, sets, reps, rest and step-by-step instructions, sessions fit the time chosen, and days can be marked as done. An exercise library of 96 exercises can be filtered by muscle, equipment and level. The Grocery Planner turns a saved diet plan into a week's shopping list: dishes become their raw ingredients, quantities are rounded up to amounts you can buy (half litres of milk, whole eggs and loaves), and each item has an estimated cost against the weekly budget. Items can be marked as bought, quantities changed or removed, and users can add their own items.
 - **Phase 10 (AI fitness assistant)** is complete: users ask questions such as "How can I complete my protein target within ₹100?" and get short answers grounded in their profile, targets, food diary, diet and workout plans, check-ins and foods from FitPlanner's database with their published values and estimated prices. Each answer lists the database foods it mentions with their real values. Any OpenAI-compatible provider works; the API key stays on the server. Questions are limited per hour and per day (fewer for guests), failures are explained clearly, and the conversation can be deleted.
+- **Phase 11 (hardening and deployment)** is complete: FitPlanner deploys for free to Vercel (website and API in one project) with a Neon PostgreSQL database; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Rate limits are shared across serverless copies of the API, a daily cron job removes expired guests, the site sends a strict Content-Security-Policy, one test tries every user-owned endpoint with a second account, and the pinned dependencies have no known vulnerabilities. `docker compose up --build` has been run successfully on Windows.
 
 ## Tech stack
 
@@ -52,6 +53,10 @@ fitplanner/
 ├── docs/                 ARCHITECTURE.md, DATABASE.md, ROADMAP.md
 └── docker-compose.yml
 ```
+
+## Hosting for free
+
+Deploy to Vercel with a Neon database: step-by-step instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Quick start with Docker
 
@@ -88,6 +93,7 @@ cp .env.example .env             # set JWT_SECRET_KEY, and DATABASE_URL to match
 alembic upgrade head
 python -m app.database.seed_foods   # load the food catalog; safe to run again
 python -m app.database.seed_exercises   # load the exercise library; safe to run again
+# (python -m app.database.setup does all three steps at once)
 uvicorn app.main:app --reload
 ```
 
@@ -117,10 +123,12 @@ pytest                  # everything, including API and schema tests (in-memory 
 # ends in "_test": the fixtures drop and recreate every table in it.
 TEST_DATABASE_URL=postgresql+psycopg://fitplanner:<password>@localhost:5432/fitplanner_test pytest
 ruff check . && ruff format --check .
+pip-audit -r requirements.txt   # known vulnerabilities in the pinned dependencies
 
 cd ../frontend
 npm test                # components, route guards, session, forms, calculator pages (Vitest)
 npm run typecheck && npm run lint
+npm audit
 ```
 
 ## Configuration
@@ -138,6 +146,8 @@ All configuration comes from environment variables. See `backend/.env.example` f
 | `AI_MODEL` | no | Model name at that endpoint |
 | `AI_HOURLY_REQUEST_LIMIT`, `AI_DAILY_REQUEST_LIMIT` | no | Questions per account per hour and per day (20 and 100) |
 | `AI_GUEST_HOURLY_REQUEST_LIMIT`, `AI_GUEST_DAILY_REQUEST_LIMIT` | no | The same for guest accounts (5 and 20) |
+| `CRON_SECRET` | on Vercel | At least 16 characters; Vercel Cron sends it to the daily clean-up endpoint |
+| `RATE_LIMIT_STORAGE`, `DATABASE_POOL` | no | `auto` by default: database-shared limits and no kept connections on Vercel, memory and a pool elsewhere |
 
 Secrets live only in `.env` files, which git ignores, and in the server environment. The API key for the AI provider is used only by the backend and never reaches the browser.
 
@@ -146,6 +156,7 @@ Secrets live only in `.env` files, which git ignores, and in the server environm
 - [Requirements](docs/REQUIREMENTS.md): the original project brief
 - [Architecture](docs/ARCHITECTURE.md): layers, request flow, security model, algorithms, dependencies, technical challenges
 - [Database design](docs/DATABASE.md): ER diagram, tables, constraints, indexes, data isolation
+- [Deployment](docs/DEPLOYMENT.md): free hosting on Vercel and Neon
 - [Roadmap](docs/ROADMAP.md): phases, progress record, decision log
 
 ## Disclaimer

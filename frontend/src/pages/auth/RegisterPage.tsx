@@ -3,7 +3,7 @@ import { Mail, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation } from 'react-router'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 
 import { GuestButton } from '@/components/auth/GuestButton'
 import { Alert } from '@/components/ui/Alert'
