@@ -54,9 +54,9 @@ fitplanner/
 └── docker-compose.yml
 ```
 
-## Hosting for free
+## Deployment
 
-Deploy to Vercel with a Neon database: step-by-step instructions are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has step-by-step instructions for both ways to run FitPlanner: on your own computer with Docker (Part A, including updates, backups and troubleshooting), and free hosting on Vercel with a Neon database (Part B).
 
 ## Quick start with Docker
 
@@ -156,7 +156,7 @@ Secrets live only in `.env` files, which git ignores, and in the server environm
 - [Requirements](docs/REQUIREMENTS.md): the original project brief
 - [Architecture](docs/ARCHITECTURE.md): layers, request flow, security model, algorithms, dependencies, technical challenges
 - [Database design](docs/DATABASE.md): ER diagram, tables, constraints, indexes, data isolation
-- [Deployment](docs/DEPLOYMENT.md): free hosting on Vercel and Neon
+- [Deployment](docs/DEPLOYMENT.md): your own computer with Docker, and free hosting on Vercel and Neon
 - [Roadmap](docs/ROADMAP.md): phases, progress record, decision log
 
 ## Disclaimer
